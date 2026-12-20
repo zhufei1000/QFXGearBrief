@@ -1,8 +1,8 @@
 ## Interface: 120100, 120007, 120105, 120107
 ## Title: QFX GearBrief
 ## IconTexture: Interface\AddOns\QFXGearBrief\texture\settings\qfx-gearbrief.blp
-## Version: v2.3.66
-## LastUpdated: 2026-12-19
+## Version: v2.3.67
+## LastUpdated: 2026-12-20
 ## Notes: Gear inspection, item level, gems, enchants, durability, stats, per-spec references and bag upgrade finder
 ## Notes-zhCN: 装备检视、装等、宝石附魔、耐久、属性、专精参考与背包提升查找
 ## Notes-zhTW: 裝備檢視、裝等、寶石附魔、耐久、屬性、專精參考與背包提升查找

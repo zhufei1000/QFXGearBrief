@@ -4,7 +4,7 @@
 
 **See your gear. Find your next upgrade.** A World of Warcraft Retail gear assistant for inspecting item level, gems, enchants, upgrades, sets and stats, comparing per-specialization Mythic+ and raid references, and spotting bag upgrades with green arrows. Standalone, with optional EllesmereUI styling and bag overlays.
 
-当前版本 / Current version：`v2.3.64`。正式服接口 / Retail interfaces：`120100`, `120007`, `120105`, `120107`。
+当前版本 / Current version：`v2.3.66`。正式服接口 / Retail interfaces：`120100`, `120007`, `120105`, `120107`。
 
 ## 功能概览 / Features
 
@@ -59,7 +59,7 @@
 
 ## 安装 / Installation
 
-1. 从 [Releases](https://github.com/zhufei1000/QFXGearBrief/releases) 下载 `QFXGearBrief_<version>.zip`（当前版本对应 `QFXGearBrief_2.3.64.zip`）。
+1. 从 [Releases](https://github.com/zhufei1000/QFXGearBrief/releases) 下载 `QFXGearBrief_<version>.zip`（当前版本对应 `QFXGearBrief_2.3.66.zip`）。
 2. 将压缩包中的 `QFXGearBrief` 文件夹解压到 `World of Warcraft/_retail_/Interface/AddOns/`。
 3. 如果之前安装过旧名称版本，请先移除旧的 `InspectForEllesmereUI` 文件夹，避免新旧两份插件同时加载；角色存档中的旧 SavedVariables 会保留用于迁移。
 4. 重新启动游戏，或在已有客户端中先退出到角色选择界面再重新进入；游戏内可输入 `/reload` 重载界面。
@@ -103,7 +103,7 @@
 python -m pip install -r tests/requirements.txt
 python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
 python tools/package_recommendations.py
-python tools/verify_packages.py dist/QFXGearBrief_2.3.62.zip
+python tools/verify_packages.py dist/QFXGearBrief_2.3.66.zip
 ```
 
 - [模块维护指南](docs/ARCHITECTURE.md) 列出了图标、观察清单、提升判断和推荐面板的修改入口与测试。
@@ -111,7 +111,7 @@ python tools/verify_packages.py dist/QFXGearBrief_2.3.62.zip
 - `run_recommendation_tests.py` 使用 Lua 5.1 运行时检查全部 Lua 文件语法，并运行旧存档迁移、真实推荐数据、11 种客户端语言、原生/EllesmereUI 样式、背包提升、属性目标与并列显示、设置入口等回归。测试使用模拟客户端 API，不能替代真实客户端检查。
 - `tools/package_recommendations.py` 从 `QFXGearBrief.toc` 读取版本，生成 `dist/QFXGearBrief_<version>.zip`。压缩包根目录为 `QFXGearBrief/`，只包含运行用 Lua/TOC、`libs/`、`locales/`、`texture/`、`GearData/` 与 `LICENSE`；测试、文档、备份和本地数据工具不进入安装包。
 - `tools/verify_packages.py` 校验压缩包只有一个 `QFXGearBrief` 根、根目录 TOC、TOC/XML 引用闭合，并检查发布包不含 Markdown、JSON、Python、备份或日志等文件。
-- 具体打包口径可加 `--tag v2.3.62`：`python tools/package_recommendations.py --tag v2.3.62`，标签必须与 TOC 版本一致。
+- 具体打包口径可加 `--tag v2.3.66`：`python tools/package_recommendations.py --tag v2.3.66`，标签必须与 TOC 版本一致。
 
 ### 本地离线数据工具与数据包
 
@@ -158,7 +158,7 @@ python -X utf8 tools/local_data/build_data.py --version 1.0.0
 本地也可先做 dry-run（未设置 `CF_API_TOKEN` 时跳过在线版本查询，只打印待上传元数据）：
 
 ```sh
-python tools/upload_curseforge.py --project-id 1735274 --zip dist/QFXGearBrief_2.3.64.zip --tag v2.3.64 --dry-run
+python tools/upload_curseforge.py --project-id 1735274 --zip dist/QFXGearBrief_2.3.66.zip --tag v2.3.66 --dry-run
 ```
 
 CurseForge 项目标题、简介、详情和品牌素材见 [CurseForge 文案目录](docs/cf_backup/README.md) 与 [品牌素材目录](docs/media/qfx-gearbrief/)。项目现使用新标题与简介，英文版加中文版的合并详情、5 张新图库图与最终版图标；分类为 `Addons` 类，主分类 `Tooltip`、附加分类 `Bags & Inventory`，已移除 `Unit Frames` 与 `Miscellaneous`。新项目地址为 [QFX GearBrief](https://www.curseforge.com/wow/addons/qfx-gearbrief)，旧地址会重定向至此。
