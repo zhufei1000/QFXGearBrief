@@ -406,14 +406,18 @@ local mythLink = upgradeLink(107, {900,12856,901})
 inventory.target[2] = mythLink
 other = ShowInspectItemListFrame("target",otherParent,321,321)
 assert(other.item2.itemString.text=="|cffff3b3b[Myth 8/6]|r "..mythLink,"Venomforged track prefix is vivid red based on its bonus ID")
-local venomColor=other.item2.levelString.textColor
-assert(venomColor[1]==1 and abs(venomColor[2]-.50)<1e-6 and venomColor[3]==0,"Venomforged item level keeps the Myth track color")
+local function assertVenomLevel(row)
+    local color = row.levelString.textColor
+    assert(color[1]==1 and abs(color[2]-59/255)<1e-6 and abs(color[3]-59/255)<1e-6,
+        "Venomforged item level matches the red upgrade prefix")
+end
+assertVenomLevel(other.item2)
 inventory.target[2] = nil
 
 inventory.player[2] = upgradeLink(108, {900,12848})
 ShowInspectItemListFrame("player",parent,321,321)
 assert(panel.item2.itemString.text:find("|cffff3b3b[Hero 8/6]|r",1,true),"Venomforged Hero also uses the red track prefix")
-assert(abs(panel.item2.levelString.textColor[1]-1)<1e-6 and abs(panel.item2.levelString.textColor[2]-.30)<1e-6 and abs(panel.item2.levelString.textColor[3]-1)<1e-6,"Venomforged Hero item level keeps its purple track color")
+assertVenomLevel(panel.item2)
 inventory.player[2] = upgradeLink(109, {900}, ":1:9:12856")
 ShowInspectItemListFrame("player",parent,321,321)
 assert(panel.item2.itemString.text:find("|cffff7d00[Myth 9/6]|r",1,true),"A non-Venomforged elevated item keeps the ordinary Myth palette")
@@ -424,8 +428,11 @@ inventory.player[16] = upgradeLink(102, {13852,900})
 ShowInspectItemListFrame("player",parent,321,321)
 assert(panel.item2.itemString.text:find("|cffff3b3b["..ns.L.VenomforgedEquipment.."]|r",1,true),"Missing-track Venomforged uses the red label")
 assert(panel.item15.itemString.text:find("|cffff3b3b["..ns.L.CraftedEquipment.." |A:Professions-ChatIcon-Quality-Tier2:",1,true),"Venomforged crafted label stays visible in red")
+assertVenomLevel(panel.item2)
+assertVenomLevel(panel.item15)
 QFXGearBriefDB.ShowUpgradeInfo=false
 panel=ShowInspectItemListFrame("player",parent,321,321)
+assertVenomLevel(panel.item15)
 assert(panel.item15.itemString.text==inventory.player[16],"Disabled upgrade prefix setting remains respected")
 inventory.player[2] = itemLink(106)
 ShowInspectItemListFrame("player",parent,321,321)

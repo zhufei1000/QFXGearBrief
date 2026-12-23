@@ -603,6 +603,21 @@ do
     equipped=nil
     e:event("PLAYER_EQUIPMENT_CHANGED",1)
     assert(top.hidden and track.hidden and enchant.hidden)
+    local venomKey = "item:111"..string.rep(":",12).."2:900:12848"
+    local upgradeInfo = C_Item.GetItemUpgradeInfo
+    C_Item.GetItemUpgradeInfo=function(item)
+        if item==venomKey then return {trackStringID=974,currentLevel=8,maxLevel=6} end
+        return upgradeInfo(item)
+    end
+    equipped=venomKey
+    e:event("PLAYER_EQUIPMENT_CHANGED",1)
+    assert(top.red==1 and top.green==59/255 and top.blue==59/255 and track.text=="[8/6]")
+    equipped=nil
+    e:event("PLAYER_EQUIPMENT_CHANGED",1)
+    C_Item.GetItemUpgradeInfo=upgradeInfo
+    local crafted="item:123"..string.rep(":",12)
+    assert(ns.LevelTrack(crafted.."2:13836:13852")[2]==59/255)
+    assert(ns.LevelTrack(crafted.."1:13836:12856")[2]==.50)
     local hue, incomplete = ns.LevelTrack("item:114:0")
     assert(hue[2]==.44 and incomplete==nil)
     assert(ns.LevelTrack("item:123"..string.rep(":",12).."1:13836")[2]==.50)
@@ -717,6 +732,13 @@ ns.PaintGearLevel(bag,"Bag",link)
 assert(bag.font.text==501)
 do
     local level,bankLevel = bag.font,bank.font
+    ns.SetSetting("ShowColoredItemLevelString",false)
+    local venomLink="|Hitem:102"..string.rep(":",12).."1:12856|h[Gear]|h"
+    ns.PaintGearLevel(bag,"Bag",venomLink)
+    assert(level.red==1 and level.green==59/255 and level.blue==59/255)
+    ns.PaintGearLevel(bag,"Bag",link)
+    assert(level.green==1 and level.blue==1,"Reused slots clear Venomforged red")
+    ns.SetSetting("ShowColoredItemLevelString",true)
     ns.SetSetting("EnableItemLevelBag",false)
     assert(level.hidden and not bankLevel.hidden)
     ns.SetSetting("EnableItemLevelBag",true)
@@ -943,6 +965,15 @@ local function unchanged(value)
     assert(discard==false and replacement==nil, "unchanged lines must pass through")
 end
 unchanged(msg)
+do
+    local payload="|Hitem:102"..string.rep(":",12).."1:12856|h["
+    local original="|cffaabbcc"..payload.."Gear]|h|r"
+    ns.SetSetting("ShowColoredItemLevelString",false)
+    local _,colored=chat(nil,nil,original)
+    assert(colored=="|cffaabbcc"..payload.."|cffff3b3b501|r|cffaabbcc: Gear]|h|r")
+    unchanged(colored)
+    ns.SetSetting("ShowColoredItemLevelString",true)
+end
 unchanged(secret)
 unchanged(nil)
 unchanged("|Hspell:12|h[Test]|h")

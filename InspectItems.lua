@@ -44,20 +44,11 @@ elseif WOW_PROJECT_ID == WOW_PROJECT_CLASSIC then
 end
 
 local UPGRADE_TEXT_COLOR = "|cffffd200"
-local VENOMFORGED_TEXT_COLOR = "|cffff3b3b"
-local VENOMFORGED_BONUS_IDS = {
-    ["12848"] = true, -- Hero track
-    ["12856"] = true, -- Myth track
-    ["13852"] = true, -- Tidal crafted
-}
--- Twelve item-link fields precede the bonus count. Item modifiers follow the bonus IDs.
-local ITEM_BONUS_PATTERN = "|Hitem:" .. string.rep("[^:|]*:", 12) .. "(%d+)(:[^|]*)|h"
-
 local function HexColorCode(r, g, b)
     return format("|cff%02x%02x%02x", floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5))
 end
 
--- Prefix colors are independent of the shared item-level palette.
+-- Ordinary prefix colors are independent of the shared item-level palette.
 local listColors = {}
 for tier, rgb in ipairs({"ffffff", "1eff00", "0070dd", "a335ee", "ff7d00"}) do
     local r, g, b = rgb:match("^(..)(..)(..)$")
@@ -78,19 +69,6 @@ local function QualityStyle(quality)
     return {r = 1, g = 1, b = 1, code = "|cffffffff"}
 end
 
-local function IsVenomforged(link)
-    local count, fields = link:match(ITEM_BONUS_PATTERN)
-    local bonusesLeft = tonumber(count) or 0
-    if (bonusesLeft == 0) then return false end
-
-    for bonusID in fields:gmatch(":([^:]*)") do
-        if (VENOMFORGED_BONUS_IDS[bonusID]) then return true end
-        bonusesLeft = bonusesLeft - 1
-        if (bonusesLeft == 0) then break end
-    end
-    return false
-end
-
 local function FormatUpgradePrefix(text, link, color)
     return format("%s[%s]|r %s", color, text, link)
 end
@@ -98,7 +76,6 @@ end
 local function BuildInspectItemText(link, name, quality)
     if (issecretvalue and issecretvalue(link)) or not link then return name or "", false, QualityStyle(quality) end
 
-    local isVenomforged = IsVenomforged(link)
     local crafting = C_TradeSkillUI
     local crafted = crafting and crafting.GetItemCraftedQualityInfo and crafting.GetItemCraftedQualityInfo(link)
     crafted = Readable(crafted)
@@ -113,20 +90,22 @@ local function BuildInspectItemText(link, name, quality)
             or ("Professions-ChatIcon-Quality-Tier" .. craftedQuality)
         local qualityIcon = format("|A:%s:14:14|a", atlas)
         local displayLink = link:gsub("|A:Professions%-ChatIcon%-Quality%-Tier%d+:[^|]*|a", "")
-        local color = isVenomforged and VENOMFORGED_TEXT_COLOR or UPGRADE_TEXT_COLOR
+        local hue = ns.TrackHue(link)
+        local color = hue == ns.VenomHue and hue.code or UPGRADE_TEXT_COLOR
         local label = format("%s %s", L.CraftedEquipment or "Crafted", qualityIcon)
-        return FormatUpgradePrefix(label, displayLink, color), true, ns.TrackHue(link)
+        return FormatUpgradePrefix(label, displayLink, color), true, hue
     end
 
     local info = GetItemUpgradeInfoAPI and GetItemUpgradeInfoAPI(link)
     info = Readable(info)
     if type(info) ~= "table" or (issecrettable and issecrettable(info)) then info = nil end
+    local hue = ns.TrackHue(link, info)
     local track = info and Readable(info.trackString)
     if (not track or track == "") then
-        local label = isVenomforged and (L.VenomforgedEquipment or "Ascendant Venomforged")
+        local label = hue == ns.VenomHue and (L.VenomforgedEquipment or "Ascendant Venomforged")
             or (L.NoUpgradeTrack or "No upgrade track")
-        local color = isVenomforged and VENOMFORGED_TEXT_COLOR or UPGRADE_TEXT_COLOR
-        return FormatUpgradePrefix(label, link, color), info ~= nil and track == "", ns.TrackHue(link, info)
+        local color = hue == ns.VenomHue and hue.code or UPGRADE_TEXT_COLOR
+        return FormatUpgradePrefix(label, link, color), info ~= nil and track == "", hue
     end
     local current, maximum = Readable(info.currentLevel), Readable(info.maxLevel)
     local label = track
@@ -135,8 +114,8 @@ local function BuildInspectItemText(link, name, quality)
     end
     local tier = maximum ~= 0 and ns.UpgradeTier(info)
     local style = listColors[tier] or QualityStyle(quality)
-    local prefixColor = isVenomforged and VENOMFORGED_TEXT_COLOR or style.code
-    return FormatUpgradePrefix(label, link, prefixColor), true, ns.TrackHue(link, info)
+    local prefixColor = hue == ns.VenomHue and hue.code or style.code
+    return FormatUpgradePrefix(label, link, prefixColor), true, hue
 end
 
 local function SafeGetItemSetID(entry)

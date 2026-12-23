@@ -111,31 +111,36 @@ end
 local white, hero, myth = {1,1,1}, {1,.30,1}, {1,.50,0}
 local iconHues = {[0]={.62,.62,.62}, white, {.12,1,0}, {0,.44,.87}, hero, myth}
 
-local function crestHue(key)
-    if not key:find(":1383[56]") then return end
-    -- Field 13 after the item: prefix counts bonus IDs. Ignore gems and modifiers.
-    local index, last = 0, 13
+local venom = {1, 59/255, 59/255, code="|cffff3b3b"}
+venom.r, venom.g, venom.b = venom[1], venom[2], venom[3]
+ns.VenomHue = venom
+local venomIDs = {["12848"]=true, ["12856"]=true, ["13852"]=true}
+
+local function bonusHue(key)
+    if not key:find(":1[23]8") then return end
+    -- Only count bonus fields. Venomforged takes priority over either crafted crest.
+    local index, last, crest = 0, 13
     for field in (key:sub(6) .. ":"):gmatch("([^:]*):") do
         index = index + 1
         if index == 13 then last = index + (tonumber(field) or 0)
         elseif index > last then break
         elseif index > 13 then
-            if field == "13835" then return hero end
-            if field == "13836" then return myth end
+            if venomIDs[field] then return venom end
+            if not crest and field == "13835" then crest = hero end
+            if not crest and field == "13836" then crest = myth end
         end
     end
+    return crest
 end
 
-
--- The sidebar already has upgrade info while formatting its prefix.
 for _, hue in pairs(iconHues) do
     hue.r, hue.g, hue.b = hue[1], hue[2], hue[3]
 end
 function ns.TrackHue(link, info)
-    local hue = info and iconHues[ns.UpgradeTier(info)]
-    if hue then return hue end
     local key = itemKey(link)
-    return key and crestHue(key) or white
+    local bonus = key and bonusHue(key)
+    if bonus == venom then return venom end
+    return (info and iconHues[ns.UpgradeTier(info)]) or bonus or white
 end
 
 function ns.LevelTrack(link)
@@ -143,16 +148,16 @@ function ns.LevelTrack(link)
     if not key then return white end
     local cached = facts[key]
     if cached and cached.hue then return cached.hue, cached.track end
-    if not C_Item.GetItemUpgradeInfo then return crestHue(key) or white end
+    if not C_Item.GetItemUpgradeInfo then return bonusHue(key) or white end
     local ok, info = pcall(C_Item.GetItemUpgradeInfo, link)
     if not ok or (issecretvalue and issecretvalue(info)) or
         (info ~= nil and (type(info) ~= "table" or (issecrettable and issecrettable(info))
             or (canaccesstable and not canaccesstable(info)))) then
-        return crestHue(key) or white, nil, true
+        return bonusHue(key) or white, nil, true
     end
     if info == nil then
         -- The client has no upgrade track for this cached item; reuse its resolved color on repaint.
-        local hue = crestHue(key) or white
+        local hue = bonusHue(key) or white
         if cached then cached.hue, cached.track = hue, nil end
         return hue
     end
@@ -561,10 +566,17 @@ events:attachEvent("PLAYER_REGEN_DISABLED", function()
 end)
 
 local addFilter = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
-local function decorate(link, name)
+local function decorate(link, name, message, pos)
     if name:match("^%d+:%s") or link:find("[%s%c]") then return end
     local level = gearLevel(link)
-    if level then return "|H" .. link .. "|h[" .. level .. ": " .. name .. "]|h" end
+    if not level then return end
+    if not QFXGearBriefDB.ShowColoredItemLevelString and bonusHue(link) == venom then
+        -- Restore the original link color immediately after the number.
+        local before = message:sub(1, pos - 1)
+        local color = before:match("(|c%x%x%x%x%x%x%x%x)$") or before:match("(|cn[%w_]+:)$") or ""
+        level = venom.code .. level .. "|r" .. color
+    end
+    return "|H" .. link .. "|h[" .. level .. ": " .. name .. "]|h"
 end
 local function filter(_, _, message, ...)
     if not enabled("Chat") or not read(message) or type(message) ~= "string" then return false end
@@ -572,7 +584,7 @@ local function filter(_, _, message, ...)
     -- Do not rewrite escaped examples, link payloads, names or sender metadata.
     local result = message:gsub("()|H(item:%d+:[^|]*)|h%[([^|]-)%]|h", function(pos, link, name)
         if pos > 1 and message:sub(pos - 1, pos - 1) == "|" then return end
-        return decorate(link, name)
+        return decorate(link, name, message, pos)
     end)
     if result == message then return false end
     return false, result, ...
