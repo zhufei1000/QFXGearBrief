@@ -366,10 +366,64 @@ local function describe(row, entry, full)
     return prefix[kind]..label
 end
 
+local function unescape(value)
+    if not value:find("\\", 1, true) then return value end
+    return (value:gsub("\\(.)", function(code)
+        if code == "n" then return "\n"
+        elseif code == "p" then return "|"
+        elseif code == "r" then return "\r"
+        else return code end
+    end))
+end
+
+local function decodeRow(line)
+    local fields, index = {}, 0
+    for part in (line .. "|"):gmatch("(.-)|") do
+        index = index + 1
+        if part ~= "" then fields[index] = part end
+    end
+    local row = {}
+    if fields[1] then row.kind = unescape(fields[1]) end
+    if fields[2] then row.profession = tonumber(fields[2]) end
+    if fields[3] then row.spellId = tonumber(fields[3]) end
+    if fields[4] then row.name = unescape(fields[4]) end
+    if fields[5] then row.repLevel = tonumber(fields[5]) end
+    if fields[6] then row.rankGear = true end
+    if fields[7] then row.id = tonumber(fields[7]) end
+    if fields[8] then row.npcName = unescape(fields[8]) end
+    if fields[9] then row.zone = unescape(fields[9]) end
+    if fields[10] then row.otherName = unescape(fields[10]) end
+    if fields[11] then row.faction = tonumber(fields[11]) end
+    return row
+end
+
+local function decodeEntry(encoded)
+    local review, reason, count, body = encoded:match("^([01]?)|([^|]*)|(%d+)|(.*)$")
+    if not count then return end
+    local rows, index = {}, 0
+    for line in body:gmatch("[^\n]+") do
+        index = index + 1
+        rows[index] = decodeRow(line)
+    end
+    return {
+        review = review == "1",
+        reason = reason ~= "" and unescape(reason) or nil,
+        sources = rows,
+    }
+end
+
+function ns.ForeverSourceCount(id)
+    local encoded = ns.ForeverSourceCandidates[id]
+    if not encoded then return 0 end
+    return tonumber(encoded:match("^[01]?|[^|]*|(%d+)|")) or 0
+end
+
 local cache = {}
 function ns.FormatForeverSource(id, full)
-    local entry = ns.ForeverSourceCandidates[id]
-    if not entry then return end
+    local encoded = ns.ForeverSourceCandidates[id]
+    if not encoded then return end
+    local entry = decodeEntry(encoded)
+    if not entry or #entry.sources == 0 then return end
     local player = UnitFactionGroup and ns.Readable(UnitFactionGroup("player"))
     local faction = player=="Alliance" and 1 or player=="Horde" and 2 or 0
     local saved = cache[id]

@@ -29,7 +29,7 @@ assert(source(811)==(zh and "世界掉落" or "World Drop"))
 assert(select(2,source(14616,true):gsub("\n",""))==5)
 local items,total=0,0
 for id,entry in pairs(ns.ForeverSourceCandidates) do
-    items,total=items+1,total+#entry.sources
+    items,total=items+1,total+ns.ForeverSourceCount(id)
     local text=source(id,true)
     assert(text and text~="" and not text:find("nil"),id)
     if zh then assert(not text:find("[a-zA-Z]"),id.." "..text) end

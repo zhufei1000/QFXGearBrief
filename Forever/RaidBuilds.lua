@@ -201,9 +201,49 @@ function ns.ForeverPlayerBuild()
 end
 
 local names = {}
+local function decodeName(value)
+    if not value:find("\\", 1, true) then return value end
+    return (value:gsub("\\(.)", function(code)
+        if code == "p" then return "|"
+        elseif code == "n" then return "\n"
+        elseif code == "r" then return "\r"
+        else return code end
+    end))
+end
+local fallbackNames
+local function loadFallbackNames()
+    if fallbackNames then return fallbackNames end
+    fallbackNames = {}
+    local raw = data.fallbackTable
+    if type(raw) == "string" then
+        for line in raw:gmatch("[^\n]+") do
+            local id, cn, tw = line:match("^(%-?%d+)|([^|]*)|([^|]*)$")
+            if id then
+                local entry = {}
+                if cn ~= "" then entry.zhCN = decodeName(cn) end
+                if tw ~= "" then entry.zhTW = decodeName(tw) end
+                fallbackNames[tonumber(id)] = entry
+            end
+        end
+    end
+    return fallbackNames
+end
+local namesById
+local function loadNames()
+    if namesById then return namesById end
+    namesById = {}
+    local raw = data.nameTable
+    if type(raw) == "string" then
+        for line in raw:gmatch("[^\n]+") do
+            local id, name = line:match("^(%-?%d+)|(.*)$")
+            if id then namesById[tonumber(id)] = decodeName(name) end
+        end
+    end
+    return namesById
+end
 local function fallbackName(id)
-    local fallback=data.fallbackNames[id]
-    return fallback and fallback[locale] or data.names[id] or ("#"..math.abs(id))
+    local fallback=loadFallbackNames()[id]
+    return fallback and fallback[locale] or loadNames()[id] or ("#"..math.abs(id))
 end
 
 local function displayName(id)

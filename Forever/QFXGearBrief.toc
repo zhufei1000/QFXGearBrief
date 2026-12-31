@@ -31,8 +31,8 @@ InspectItems.lua
 Forever\SetSummary.lua
 InspectUnit.lua
 InspectUnitGemAndEnchant.lua
-Forever\HunterRaid.lua
-Forever\HunterSources.lua
+Forever\Builds.lua
+Forever\ItemSources.lua
 Forever\SourceText.lua
 Forever\GearSources.lua
 Forever\RaidBuilds.lua
