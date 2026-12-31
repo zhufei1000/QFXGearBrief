@@ -110,22 +110,40 @@ hooksecurefunc("NotifyInspect", function(unit)
     LibEvent:trigger("UNIT_INSPECT_STARTED", data)
 end)
 
+-- The normal ready trigger owns the full repaint. While waiting for item
+-- data, allow one preview for an already open list, never one per retry.
+local function previewOnce(task)
+    if task.previewed then return end
+    task.previewed = true
+    LibEvent:trigger("UNIT_INSPECT_PARTIAL", task.data.guid)
+end
+
 -- @trigger UNIT_INSPECT_READY
 LibEvent:attachEvent("INSPECT_READY", function(this, guid)
     guid = Readable(guid)
     if not guid then return end
-    if (not guids[guid]) then return end
+    if not guids[guid] then
+        LibEvent:trigger("UNIT_INSPECT_PARTIAL", guid)
+        return
+    end
     LibSchedule:AddTask({
         identity  = "InspectReady:" .. guid,
         timer     = 0.3,
         elasped   = 0.3,
         expired   = GetTime() + 5,
         data      = guids[guid],
+        onTimeout = previewOnce,
         onExecute = function(self)
             local data = self.data
-            if Readable(UnitGUID(data.unit)) ~= data.guid then return true end
+            if Readable(UnitGUID(data.unit)) ~= data.guid then
+                previewOnce(self)
+                return true
+            end
             local count, ilevel, _, weaponLevel, isArtifact, maxLevel = LibItemInfo:GetUnitItemLevel(data.unit)
-            if count ~= 0 or ilevel <= 0 then return end
+            if count ~= 0 or ilevel <= 0 then
+                previewOnce(self)
+                return
+            end
             data.timer = time()
             data.name = Readable(UnitName(data.unit))
             data.class = Readable(select(2, UnitClass(data.unit)))

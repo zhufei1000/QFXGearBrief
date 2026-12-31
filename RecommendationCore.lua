@@ -44,7 +44,7 @@ end
 function R:SidebarData(unit)
     -- Allow the personal list to resolve ranks without enabling combat inspections.
     local specID = self.C.Spec(unit, true)
-    if unit == "player" and InCombatLockdown() then self.sidebarDirty = true end
+    if InCombatLockdown() then self.sidebarDirty = true end
     return self:GetData(specID, self.mode)
 end
 
@@ -130,7 +130,6 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("ITEM_DATA_LOAD_RESULT")
 events:RegisterEvent("ADDON_LOADED")
-events:RegisterEvent("INSPECT_READY")
 events:RegisterEvent("TRAIT_CONFIG_UPDATED")
 events:RegisterEvent("PLAYER_TALENT_UPDATE")
 events:RegisterEvent("BAG_UPDATE")
@@ -162,10 +161,8 @@ events:SetScript("OnEvent", function(_, event, arg)
         if not R.C.Safe(arg) or type(arg) ~= "string" or not (arg:match("^QFXGearData") or arg:match("^QFXConsumableData")) then return end
     elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
         if not R.C.Safe(arg) or arg ~= "player" then return end
-    elseif event == "INSPECT_READY" then
-        if not R.C.Safe(arg) then return end
     end
-    if event == "PLAYER_SPECIALIZATION_CHANGED" or event == "INSPECT_READY" or event == "ADDON_LOADED"
+    if event == "PLAYER_SPECIALIZATION_CHANGED" or event == "ADDON_LOADED"
         or (event == "PLAYER_REGEN_ENABLED" and R.sidebarDirty) then
         R:RefreshSidebars()
     end

@@ -77,6 +77,10 @@ function methods:SetVertexColor(...) self.vertexColor={...} end
 for _, method in ipairs({"SetFrameLevel","SetScale","ClearAllPoints","SetTexCoord","SetAllPoints","SetAlpha","SetLevel","RegisterEvent","EnableMouse","SetShadowOffset","SetShadowColor"}) do
     methods[method]=function() end
 end
+function methods:RegisterEvent(name)
+    self.registered=self.registered or {}
+    self.registered[name]=true
+end
 function CreateFrame(kind,name,parent,template)
     created=created+1
     local frame=setmetatable({parent=parent,shown=true,scripts={}}, {__index=methods})
@@ -847,6 +851,87 @@ ns.SetSetting("EnableGems", true)
 ns.SetSetting("EnableItemLevel", true)
 ns.SetSetting("ShowInspectColoredLabel", true)
 assert(character:IsShown())
+-- Dispatch both the shared inspect pipeline and any direct recommendation
+-- listener. A complete result paints one target, never the character sheet.
+do
+    local coreEvents
+    for _,f in ipairs(frames) do
+        if f.registered and f.registered.TRAIT_CONFIG_UPDATED then coreEvents=f end
+    end
+    assert(coreEvents, "recommendation events frame missing")
+    function NotifyInspect() end
+    function GetRealmName() return "Realm" end
+    assert(loadfile("InspectCore.lua"))("QFXGearBrief",ns)
+    assert(loadfile("RecommendationPanel.lua"))("QFXGearBrief",ns)
+    local previousShow, previousLevel, previousGUID=ShowInspectItemListFrame,itemInfo.GetUnitItemLevel,UnitGUID
+    local writes, comparisons, missing, guid=0,0,false,"A"
+    function UnitGUID(unit) return unit=="target" and guid or unit end
+    function itemInfo:GetUnitItemLevel(unit)
+        if missing and unit=="target" then return 1,0 end
+        return 0,321,nil,321,false,321
+    end
+    function ShowInspectItemListFrame(unit,host,...)
+        if host==InspectFrame then writes=writes+1
+        elseif host==target then comparisons=comparisons+1
+        else error("unexpected unrelated repaint") end
+        return previousShow(unit,host,...)
+    end
+    local function ready(id)
+        event:event("INSPECT_READY",id)
+        if coreEvents.registered.INSPECT_READY then coreEvents.scripts.OnEvent(coreEvents,"INSPECT_READY",id) end
+    end
+    ready("other")
+    target:Hide()
+    ready(guid)
+    target:Show()
+    assert(writes==0, "untracked results cannot reopen closed lists")
+    ready(guid)
+    assert(writes==1 and target.guid==guid, "untracked result updates an open matching list")
+    writes=0
+    NotifyInspect("target")
+    ready(guid)
+    ready(guid)
+    tick(.31)
+    assert(writes==1 and comparisons==0 and target.itemLevel==321, "one paint per complete result")
+    ready("other")
+    local oldSecret=issecretvalue
+    function issecretvalue(value) return value=="A" end
+    ready(guid)
+    issecretvalue=oldSecret
+    tick(.31)
+    assert(writes==1, "secret and unrelated results cannot repaint")
+    missing=true
+    ready(guid)
+    tick(.31)
+    tick(.31)
+    assert(writes==2, "preview only once during retries")
+    missing=false
+    tick(.31)
+    assert(writes==3 and not HasTask("InspectReady:A"), "late equipment completes the list")
+    ready(guid)
+    guid="B"
+    tick(.31)
+    assert(writes==3, "stale scheduled result cannot repaint the next target")
+    NotifyInspect("target")
+    ready(guid)
+    tick(5.1)
+    assert(writes==4 and target.guid=="B" and not HasTask("InspectReady:B"), "timeout allows one matching preview")
+    writes=0
+    QFXGearBriefDB.ShowOwnFrameWhenInspecting=true
+    NotifyInspect("target")
+    ready(guid)
+    tick(.31)
+    assert(writes==1 and comparisons==1 and target.guid=="B" and target.inspectFrame:IsShown())
+    QFXGearBriefDB.ShowOwnFrameWhenInspecting=false
+    combat=true
+    ready(guid)
+    tick(.31)
+    assert(recommendations.sidebarDirty and not target.inspectFrame:IsShown())
+    combat=false
+    ShowInspectItemListFrame,itemInfo.GetUnitItemLevel,UnitGUID=previousShow,previousLevel,previousGUID
+    coreEvents.scripts.OnEvent(coreEvents,"PLAYER_REGEN_ENABLED")
+    assert(not recommendations.sidebarDirty)
+end
 -- Retail artifacts still share the higher weapon level.
 local oldRead = itemInfo.GetUnitItemInfo
 function itemInfo:GetUnitItemInfo(unit,slot)

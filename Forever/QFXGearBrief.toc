@@ -2,8 +2,8 @@
 ## AllowLoadGameType: camelot
 ## Title: QFX GearBrief
 ## IconTexture: Interface\AddOns\QFXGearBrief\texture\settings\qfx-gearbrief.blp
-## Version: v2.3.76
-## LastUpdated: 2026-12-29
+## Version: v2.3.77
+## LastUpdated: 2026-12-31
 ## Author: 群飞轩 (QFX)
 ## X-License: MIT
 ## SavedVariables: QFXGearBriefDB, InspectForEllesmereUIDB
@@ -31,7 +31,17 @@ InspectItems.lua
 Forever\SetSummary.lua
 InspectUnit.lua
 InspectUnitGemAndEnchant.lua
+Forever\BuildLoader.lua
 Forever\Builds.lua
+Forever\Data\Hunter.lua
+Forever\Data\Druid.lua
+Forever\Data\Mage.lua
+Forever\Data\Paladin.lua
+Forever\Data\Priest.lua
+Forever\Data\Rogue.lua
+Forever\Data\Shaman.lua
+Forever\Data\Warlock.lua
+Forever\Data\Warrior.lua
 Forever\ItemSources.lua
 Forever\SourceText.lua
 Forever\GearSources.lua

@@ -9,7 +9,7 @@ end
 
 local translations = {}
 if locale == "zhCN" or locale == "zhTW" then
-    for _, row in pairs(ns.HunterRaid.sources) do
+    for _, row in pairs(ns.ForeverData.sources) do
         translations[row.enUS] = row[locale]
     end
     local function add(en, cn, tw)
@@ -17,6 +17,13 @@ if locale == "zhCN" or locale == "zhTW" then
     end
     -- Reuse the Forever client encounter names where available. Other new
     -- names are provisional, including the traditional Chinese transliterations.
+    add("Theldren","塞尔德林","瑟爾倫")
+    add("Illiyana Moonblaze","伊莉雅娜·月焰","伊莉雅娜·月焰")
+    add("Ashenvale","灰谷","灰谷")
+    add("Kelm Hargunth","凯尔姆·哈古斯","凱爾姆·哈古斯")
+    add("The Barrens","贫瘠之地","貧瘠之地")
+    add("Rot and Regret","腐朽与悔恨","腐朽與悔恨")
+    add("Umbrinoth","乌姆布里诺斯","烏姆布里諾斯")
     add("Amethrax","阿梅斯拉克斯","阿梅斯拉克斯")
     add("Anara Chillwind","安娜拉·寒风","安娜拉·寒風")
     add("Ancient of Decay","腐朽古树","腐朽古樹")
@@ -418,16 +425,16 @@ function ns.ForeverSourceCount(id)
     return tonumber(encoded:match("^[01]?|[^|]*|(%d+)|")) or 0
 end
 
-local cache = {}
+local cache, store = ns.NewGearItemCache()
 function ns.FormatForeverSource(id, full)
     local encoded = ns.ForeverSourceCandidates[id]
     if not encoded then return end
-    local entry = decodeEntry(encoded)
-    if not entry or #entry.sources == 0 then return end
     local player = UnitFactionGroup and ns.Readable(UnitFactionGroup("player"))
     local faction = player=="Alliance" and 1 or player=="Horde" and 2 or 0
     local saved = cache[id]
     if not saved or saved.faction ~= faction then
+        local entry = decodeEntry(encoded)
+        if not entry or #entry.sources == 0 then return end
         local lines, seen, abbreviated = {}, {}, {}
         local first, count = nil, 0
         for _, row in ipairs(entry.sources) do
@@ -447,7 +454,7 @@ function ns.FormatForeverSource(id, full)
         if count > 1 then first = first..also:format(locale:sub(1,2)=="zh" and count or count-1) end
         local note = entry.review and entry.reason~="requirement_only" and uncertain or ""
         saved = {faction=faction, short=first..note, full=table.concat(lines,"\n")..note}
-        cache[id] = saved
+        store(id,saved)
     end
     return full and saved.full or saved.short
 end

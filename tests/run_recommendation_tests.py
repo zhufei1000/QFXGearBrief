@@ -82,7 +82,10 @@ for locale in ("zhCN", "zhTW", "enUS", "ruRU"):
 migration_runtime=client_runtime()
 migration_runtime.eval('assert(loadfile("tests/migration_runtime.lua"))')()
 data_runtime=client_runtime()
-data_runtime.globals().TEST_DATA_MODULES=data_runtime.table_from([p.relative_to(ROOT).as_posix() for p in sorted((ROOT/"GearData").glob("spec_*.lua"))])
+# Test the pending data before deployment, including its loader and eviction policy.
+data_dir = args.lazy_dir or ROOT/"GearData"
+data_runtime.globals().TEST_DATA_MODULES=data_runtime.table_from([p.name for p in sorted(data_dir.glob("spec_*.lua"))])
+data_runtime.globals().TEST_DATA_FILE=lambda name: (data_dir/name).read_text(encoding="utf-8-sig")
 data_runtime.eval('assert(loadfile("tests/data_loading_runtime.lua"))')()
 client_runtime().eval('assert(loadfile("tests/upgrade_runtime.lua"))')()
 for forever_client in (False, True):

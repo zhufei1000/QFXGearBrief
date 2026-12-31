@@ -18,6 +18,11 @@ assert(vendor:find(zh and "商人" or "Vendor",1,true))
 local oldFaction = UnitFactionGroup
 function UnitFactionGroup() return "Alliance" end
 local alliance = source(13965)
+-- A warm hit must return the cached string without touching the decoder.
+local packed=ns.ForeverSourceCandidates[13965]
+ns.ForeverSourceCandidates[13965]="invalid"
+assert(source(13965)==alliance)
+ns.ForeverSourceCandidates[13965]=packed
 function UnitFactionGroup() return "Horde" end
 assert(source(13965)~=alliance and source(13965,true):find("#4974") and source(13965,true):find("#5102"))
 local leather = ({zhCN="制皮",zhTW="製皮"})[GetLocale()] or "Leatherworking"
@@ -29,16 +34,30 @@ assert(source(811)==(zh and "世界掉落" or "World Drop"))
 assert(select(2,source(14616,true):gsub("\n",""))==5)
 local items,total=0,0
 for id,entry in pairs(ns.ForeverSourceCandidates) do
-    items,total=items+1,total+ns.ForeverSourceCount(id)
+    local _,breaks=entry:gsub("\n","")
+    local sources=ns.ForeverSourceCount(id)
+    assert(sources==breaks+1, "source count disagrees with packed rows for "..id)
+    items,total=items+1,total+sources
     local text=source(id,true)
     assert(text and text~="" and not text:find("nil"),id)
     if zh then assert(not text:find("[a-zA-Z]"),id.." "..text) end
 end
-assert(items==1557 and total==1920)
+assert(items>512 and total>=items, "source catalog must exercise FIFO eviction")
+if ns.ForeverSourceCandidates[22317] and zh then
+    assert(source(22317,true):find(GetLocale()=="zhCN" and "塞尔德林" or "瑟爾倫",1,true))
+end
+-- Once the FIFO has wrapped, the same item must be decoded again.
+for id in pairs(ns.ForeverSourceCandidates) do
+    if id~=13965 then ns.FormatForeverSource(id) end
+end
+ns.ForeverSourceCandidates[13965]="invalid"
+assert(not ns.FormatForeverSource(13965))
+ns.ForeverSourceCandidates[13965]=packed
+assert(ns.FormatForeverSource(13965))
 UnitFactionGroup=oldFaction
 command("scan")
 for i=1,350 do tick() end
-assert(last():find(" 1557 · .- 0 · .- 0$"),last())
+assert(last():find(" "..items.." · .- 0 · .- 0$"),last())
 command("")
 assert(last():find("no API",1,true) and last():find(builtin,1,true))
 local listed, mismatch, invalid = 278614, 280898, 279910
@@ -112,15 +131,17 @@ command("scan")
 assert(calls==before)
 for i=1,350 do tick() end
 local unique, count = {}, 0
-for _, builds in pairs(ns.ForeverBuilds) do
-for _, build in ipairs(builds) do
-    for _, rows in pairs(build.Gear) do
-        for _, row in ipairs(rows) do
-            if not unique[row[2]] then unique[row[2]]=true; count=count+1 end
+for class in pairs(ns.ForeverClassData) do
+    for _,build in ipairs(ns.GetForeverBuilds(class,false)) do
+        for _,rows in pairs(build.Gear) do
+            for _,row in ipairs(rows) do
+                assert(ns.ForeverSourceCandidates[row[2]])
+                if not unique[row[2]] then unique[row[2]]=true; count=count+1 end
+            end
         end
     end
 end
-end
+assert(count==items, "loot index and cross-class gear must cover the same IDs")
 local stats = output[#output-1]
 assert(calls==before+count and stats:find(tostring(count).." · sourceID "..(count-2),1,true))
 assert(stats:find(" 2 · .- 2 · ") and last():find(text,1,true))

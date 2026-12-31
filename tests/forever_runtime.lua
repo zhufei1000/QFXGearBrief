@@ -155,12 +155,20 @@ local function nativeTabs(host, count, width)
     end
 end
 nativeTabs(CharacterFrame,6,64)
+local buildRequests = 0
 local function loadModule(file)
     if file:find("Recommendation") then
         assert(file=="RecommendationLocale.lua" or file=="RecommendationUpgradeDisplay.lua")
     end
     assert(not file:find("GearData") and file~="ItemLevel.lua")
     assert(loadfile(file))("QFXGearBrief",ns)
+    if file=="Forever/BuildLoader.lua" then
+        local resolve=ns.GetForeverBuilds
+        ns.GetForeverBuilds=function(...)
+            buildRequests=buildRequests+1
+            return resolve(...)
+        end
+    end
 end
 for line in io.lines("Forever/QFXGearBrief.toc") do
     local file = line:gsub("\\","/"):gsub("%s+$","")
@@ -174,6 +182,29 @@ end
 local e = LibStub:GetLibrary("LibEvent.7000")
 e:event("ADDON_LOADED","QFXGearBrief")
 e:event("VARIABLES_LOADED")
+assert(buildRequests==0, "loading modules and the loot index must not expand any class")
+do
+    local count=0
+    for _,raw in pairs(ns.ForeverClassData) do
+        assert(type(raw)=="string")
+        count=count+1
+    end
+    assert(count==9 and not ns.GetForeverBuilds("UNKNOWN",false))
+    local builds=ns.GetForeverBuilds
+    local druid=builds("DRUID",false)
+    assert(#druid==4 and not rawget(druid[1],"Gear") and not rawget(druid[4],"Gear"))
+    local tank=druid[4]
+    assert(tank.Gear[1][1] and tank.metric=="USAGE" and getmetatable(tank)==nil)
+    for i=1,3 do assert(not rawget(druid[i],"Gear"),"untouched specs stay packed") end
+    local mage=builds("MAGE",false)
+    assert(builds("DRUID",false)[4]==tank)
+    local hunter=builds("HUNTER",true)
+    assert(builds("HUNTER",false)==hunter)
+    local rogue=builds("ROGUE",false)
+    assert(builds("DRUID",false)==druid and builds("ROGUE",false)==rogue)
+    assert(builds("MAGE",false)~=mage, "least recently inspected class was evicted")
+    assert(builds("HUNTER",true)==hunter, "inspect rotation must not evict player builds")
+end
 assert(not ns.Recommendations and ns.GetSetting("EnableUpgradeProgress")==false)
 for key, expected in pairs(ns.FixedSettings) do
     local previous = QFXGearBriefDB[key]
@@ -505,8 +536,9 @@ function ns.QFXWidgets:EditorDropdown(parent,opts)
     button.opts=opts
     return button
 end
+local hunterBuilds=ns.GetForeverBuilds("HUNTER",true)
 for i=1,3 do
-    local build=ns.HunterRaid[i]
+    local build=hunterBuilds[i]
     for _,items in pairs(build.Gear) do
         for i=2,#items do
             local a,b=items[i-1],items[i]
@@ -639,21 +671,21 @@ do
     local neck=target.slotCache[2].row
     local mark=neck.enchantFrame
     assert(mark:IsShown() and mark.enchantState=="missing" and mark.tex.vertexColor[2]==.32)
-    assert(mark.enchantList==ns.HunterRaid[2].Enchant[2])
+    assert(mark.enchantList==hunterBuilds[2].Enchant[2])
     GameTooltip.lines={}
     mark.scripts.OnEnter(mark)
     local text=table.concat(GameTooltip.lines)
-    assert(text:find("Spell1249059") and text:find("79.4%%") and not text:find("Item278980"))
+    assert(text:find("Spell1249059") and text:find(format("%.1f%%",mark.enchantList[1][1]),1,true) and not text:find("Item278980"))
     local raidPrefix=({zhCN="20人团本",zhTW="20人團隊"})[GetLocale()] or "20-player raid"
     assert(not text:find(raidPrefix,1,true))
     GameTooltip.lines={}
     neck.scripts.OnEnter(neck)
     text=table.concat(GameTooltip.lines)
     local most=1
-    for i,value in ipairs(ns.HunterRaid[2].USAGE[2]) do
-        if value>ns.HunterRaid[2].USAGE[2][most] then most=i end
+    for i,value in ipairs(hunterBuilds[2].USAGE[2]) do
+        if value>hunterBuilds[2].USAGE[2][most] then most=i end
     end
-    assert(text:find("Item"..ns.HunterRaid[2].Gear[2][most][2]) and text:find("%%") and not text:find("Spell1249059"))
+    assert(text:find("Item"..hunterBuilds[2].Gear[2][most][2]) and text:find("%%") and not text:find("Spell1249059"))
     local heading=({zhCN="射击 · 推荐装备",zhTW="射擊 · 推薦裝備"})[GetLocale()] or "Marksmanship · Recommended gear"
     assert(text:find(heading,1,true) and not text:find(raidPrefix,1,true))
     local head=own.slotCache[1].row
@@ -681,7 +713,7 @@ setCombat(true)
 press(a.entry)
 assert(picks==0)
 setCombat(false)
-uncached=ns.HunterRaid[1].Gear[1][1][2]
+uncached=hunterBuilds[1].Gear[1][1][2]
 press(a.entry)
 local win=QFXGearBriefForeverRecommendationPanel
 assert(win.owner==own and win:GetWidth()==560 and win:GetHeight()==640 and win.scale==1)
@@ -699,14 +731,20 @@ local function usageMatches(build,slot)
     end
     return true
 end
-assert(usageMatches(ns.HunterRaid[1],16))
+assert(usageMatches(hunterBuilds[1],16))
 assert(#menu.items()==4 and menu.checked(0))
 assert(win.waiting[uncached] and win.gear[1].icon.art==134400)
 local hydrated=uncached
+local previousSlot=win.selected
+press(win.gear[1])
+local expected=({zhCN="黑龙鳞片头盔",zhTW="黑色龍鱗頭盔"})[GetLocale()] or "Black Dragonscale Helm"
+assert(win.ranks[1].name.text:find(expected,1,true))
 uncached=nil
 win.scripts.OnEvent(win,"ITEM_DATA_LOAD_RESULT",hydrated,true)
 tick()
 assert(not win.waiting[hydrated] and win.gear[1].icon.art==1234)
+assert(win.ranks[1].name.text:find("Item"..hydrated,1,true), "hydrated name replaces fallback")
+press(previousSlot)
 do
     local b=win.gear[1]
     local count,legacy,bags=C_Item.GetItemCount,GetItemCount,C_Container
@@ -770,14 +808,14 @@ if TEST_RANGED then
     press(win.gear[18].star)
     assert(not win.usage:IsShown() and win.fixedMetric.text=="" and win.ranks[1].rate.text=="" and not win.ranks[1].bar:IsShown())
     press(win.gear[18])
-    assert(win.usage.text=="DPS" and win.ranks[1].rate.text==tostring(ns.HunterRaid[1].Gear[18][1][1]) and win.ranks[1].bar:IsShown())
+    assert(win.usage.text=="DPS" and win.ranks[1].rate.text==tostring(hunterBuilds[1].Gear[18][1][1]) and win.ranks[1].bar:IsShown())
 end
 assert(win.gear[16].star:IsShown() and win.gear[16].extra:IsShown())
 -- In-game enchant IDs, localized fallbacks and drop sources are data-driven.
-assert(ns.HunterRaid.enchantIDs[27837]==2646 and ns.HunterRaid.enchantIDs[1248510]==2618)
-assert(ns.HunterRaid.enchantIDs[20034]==1900 and ns.HunterRaid.enchantIDs[1328948]==8737)
-assert(ns.HunterRaid.localizedNames[-1248510].zhCN=="附魔双手武器 - 次级敏捷")
-assert(ns.HunterRaid.sources[278614].enUS=="Amethrax" and ns.HunterRaid.sources[11626].zhCN=="审讯官格斯塔恩")
+assert(ns.ForeverData.enchantIDs[27837]==2646 and ns.ForeverData.enchantIDs[1248510]==2618)
+assert(ns.ForeverData.enchantIDs[20034]==1900 and ns.ForeverData.enchantIDs[1328948]==8737)
+assert(ns.ForeverData.localizedNames[-1248510].zhCN=="附魔双手武器 - 次级敏捷")
+assert(ns.ForeverData.sources[278614].enUS=="Amethrax" and ns.ForeverData.sources[11626].zhCN=="审讯官格斯塔恩")
 local function spikeSource()
     return GetLocale():sub(1,2)=="zh" and "掉落：深穴 · 阿梅斯拉克斯" or "Drop: The Barrow Deeps · Amethrax"
 end
@@ -818,20 +856,20 @@ end
 assert(win.buffs[10].point[4]+129<=560)
 local wb=win.weaponBuff
 local wbCaption=({zhCN="临时附魔",zhTW="暫時附魔"})[GetLocale()] or "Weapon buff"
-assert(wb and wb:IsShown() and wb.list==ns.HunterRaid[1].Consumable[4] and wb.caption==wbCaption)
+assert(wb and wb:IsShown() and wb.list==hunterBuilds[1].Consumable[4] and wb.caption==wbCaption)
 assert(wb.icon.art==1234 and not wb.icon2:IsShown())
 GameTooltip.lines={}
 wb.scripts.OnEnter(wb)
 assert(#GameTooltip.lines==6 and GameTooltip.lines[1]==wbCaption)
 local wbTip=table.concat(GameTooltip.lines,"\n")
-assert(wbTip:find("Item20747",1,true) and wbTip:find("Item287980",1,true) and wbTip:find("0.3%",1,true))
+assert(wbTip:find("Item20747",1,true) and wbTip:find("Item287980",1,true) and wbTip:find(format("%.1f%%",wb.list[5][1]),1,true))
 wb.scripts.OnLeave(wb)
 press(wb)
-assert(win.ranks[1].choice==ns.HunterRaid[1].Consumable[4][1])
-assert(win.ranks[5].choice==ns.HunterRaid[1].Consumable[4][5] and not win.ranks[6]:IsShown())
+assert(win.ranks[1].choice==hunterBuilds[1].Consumable[4][1])
+assert(win.ranks[5].choice==hunterBuilds[1].Consumable[4][5] and not win.ranks[6]:IsShown())
 shift=true
 press(wb)
-assert(inserted==itemLink(ns.HunterRaid[1].Consumable[4][1][2]))
+assert(inserted==itemLink(hunterBuilds[1].Consumable[4][1][2]))
 shift=false
 local star=win.gear[16].star
 local function linkWithEnchant(id,enchant)
@@ -840,7 +878,7 @@ end
 local savedWeaponLink=own.slotCache[16].link
 own.slotCache[16].link=linkWithEnchant(102,2646)
 menu.onPick(0)
-assert(star.state=="match" and star.current==ns.HunterRaid[1].Enchant[16][1][2] and star.tex.vertexColor[3]==0.35)
+assert(star.state=="match" and star.current==hunterBuilds[1].Enchant[16][1][2] and star.tex.vertexColor[3]==0.35)
 own.slotCache[16].link=itemLink(102)
 menu.onPick(0)
 assert(star.state=="missing" and star.tex.vertexColor[2]==0.32)
@@ -853,13 +891,13 @@ assert(star.state=="mismatch")
 win.recommendMenu.opts.onPick("DPS")
 local oldWeapon=own.slotCache[16].link
 press(win.gear[16].extra)
-own.slotCache[16].link=itemLink(ns.HunterRaid[1].Gear[16][1][2])
+own.slotCache[16].link=itemLink(hunterBuilds[1].Gear[16][1][2])
 menu.onPick(0)
 assert(not win.gear[16].extra:IsShown() and win.gear[16].state.text=="BIS")
 assert(win.selected==win.gear[16])
 for slot=17,(TEST_RANGED and 18 or 17) do
     local saved=own.slotCache[slot].link
-    local list=ns.HunterRaid[1].Gear[slot]
+    local list=hunterBuilds[1].Gear[slot]
     own.slotCache[slot].link=itemLink(list[1][2])
     menu.onPick(0)
     assert(not win.gear[slot].extra:IsShown() and win.gear[slot].state.text=="BIS")
@@ -880,17 +918,17 @@ assert(win.ranks[4]:IsShown() and not win.ranks[5]:IsShown() and not win.ranks[1
 press(win.gear[1])
 assert(#win.ranks==12)
 for i=1,12 do
-    assert(win.ranks[i]:IsShown() and win.ranks[i].choice==ns.HunterRaid[1].Gear[1][i])
-    assert(win.ranks[i].rate.text==tostring(ns.HunterRaid[1].Gear[1][i][1]))
+    assert(win.ranks[i]:IsShown() and win.ranks[i].choice==hunterBuilds[1].Gear[1][i])
+    assert(win.ranks[i].rate.text==tostring(hunterBuilds[1].Gear[1][i][1]))
 end
-assert(win.ranks[1].choice==ns.HunterRaid[1].Gear[1][1])
+assert(win.ranks[1].choice==hunterBuilds[1].Gear[1][1])
 assert(loadfile("tests/forever_sources_runtime.lua"))(ns, e, win, tick, setCombat)
 shift=true
 press(win.gear[1])
 assert(inserted==itemLink(hydrated))
 shift=false
 press(win.gear[16].star)
-assert(win.ranks[1].choice==ns.HunterRaid[1].Enchant[16][1])
+assert(win.ranks[1].choice==hunterBuilds[1].Enchant[16][1])
 assert(win.ranks[1].link=="|cff71d5ff|Hspell:27837|h[Spell27837]|h|r")
 assert(win.ranks[2].choice[2]==-1248510 and win.ranks[2].link:find("Hspell:1248510",1,true))
 local enchantName=({zhCN="附魔双手武器 - 次级敏捷",zhTW="附魔雙手武器 - 次級敏捷"})[GetLocale()] or "Spell1248510"
@@ -912,23 +950,23 @@ do
     slots.onPick(1)
     view.onPick("USAGE")
     local best=win.ranks[1].choice
-    local firstTag=best[2]==ns.HunterRaid[1].Gear[1][1][2] and "[BIS]" or "[TOP1]"
+    local firstTag=best[2]==hunterBuilds[1].Gear[1][1][2] and "[BIS]" or "[TOP1]"
     assert(win.ranks[1].preview and win.ranks[1].name.text:find(firstTag,1,true))
-    assert(resets==0 and win.gear[1].list==ns.HunterRaid[1].Gear[1])
-    assert(ns.ForeverPlayerBuild()==ns.HunterRaid[1] and slots.checked(1))
+    assert(resets==0 and win.gear[1].list==hunterBuilds[1].Gear[1])
+    assert(ns.ForeverPlayerBuild()==hunterBuilds[1] and slots.checked(1))
     pref.onPick("USAGE")
     assert(resets==0 and pref.checked("USAGE") and not win.ranks[1].preview)
-    assert(ns.ForeverPlayerBuild()==ns.HunterRaid[1] and win.gear[1].itemID==best[2])
+    assert(ns.ForeverPlayerBuild()==hunterBuilds[1] and win.gear[1].itemID==best[2])
     local key,icon
     for _,k in ipairs({1,2,3,5,6,7,8,9,10,15,16}) do
-        if win.gear[k].itemID~=ns.HunterRaid[1].Gear[k][1][2] then
+        if win.gear[k].itemID~=hunterBuilds[1].Gear[k][1][2] then
             key,icon=k,win.gear[k]
             break
         end
     end
     local slot=own.slotCache[key]
     local oldLink,oldLevel,oldCount=slot.link,slot.level,C_Item.GetItemCount
-    local bisID=ns.HunterRaid[1].Gear[key][1][2]
+    local bisID=hunterBuilds[1].Gear[key][1][2]
     slot.link,slot.level=itemLink(icon.itemID),51
     C_Item.GetItemCount=function() return 0 end
     pref.onPick("USAGE")
@@ -956,24 +994,24 @@ do
     view.onPick("HPS")
     assert(view.checked("DPS"))
     menu.onPick(2)
-    assert(pref.checked(0) and ns.ForeverPlayerBuild()==ns.HunterRaid[2])
+    assert(pref.checked(0) and ns.ForeverPlayerBuild()==hunterBuilds[2])
     menu.onPick(1)
-    assert(pref.checked("USAGE") and win.gear[1].list[1]==best and ns.ForeverPlayerBuild()==ns.HunterRaid[1])
+    assert(pref.checked("USAGE") and win.gear[1].list[1]==best and ns.ForeverPlayerBuild()==hunterBuilds[1])
     pref.onPick(0)
-    assert(ns.ForeverPlayerBuild()==ns.HunterRaid[1] and not QFXGearBriefCharacterDB.foreverMetrics.HUNTER1)
+    assert(ns.ForeverPlayerBuild()==hunterBuilds[1] and not QFXGearBriefCharacterDB.foreverMetrics.HUNTER1)
     R.InvalidateGearUpgrades=original
 end
 press(win.buffs[1])
-assert(win.ranks[1].choice==ns.HunterRaid[1].Consumable[1][1])
+assert(win.ranks[1].choice==hunterBuilds[1].Consumable[1][1])
 menu.onPick(3)
-assert(win.ranks[1].choice==ns.HunterRaid[3].Consumable[1][1])
-assert(ns.ForeverPlayerBuild()==ns.HunterRaid[3])
-assert(wb.list==ns.HunterRaid[3].Consumable[4] and wb.icon2:IsShown() and wb.icon2.art==1234)
+assert(win.ranks[1].choice==hunterBuilds[3].Consumable[1][1])
+assert(ns.ForeverPlayerBuild()==hunterBuilds[3])
+assert(wb.list==hunterBuilds[3].Consumable[4] and wb.icon2:IsShown() and wb.icon2.art==1234)
 press(b.entry)
 checkWeapons()
-assert(win.owner==target and menu.checked(0) and usageMatches(ns.HunterRaid[2],1))
-assert(ns.ForeverPlayerBuild()==ns.HunterRaid[3])
-assert(wb.list==ns.HunterRaid[2].Consumable[4] and not wb.icon2:IsShown())
+assert(win.owner==target and menu.checked(0) and usageMatches(hunterBuilds[2],1))
+assert(ns.ForeverPlayerBuild()==hunterBuilds[3])
+assert(wb.list==hunterBuilds[2].Consumable[4] and not wb.icon2:IsShown())
 do
     local head,ring,trinket=target.slotCache[1],target.slotCache[12],target.slotCache[14]
     local oldOwn=own.item1.badgeString.text
@@ -984,8 +1022,8 @@ do
     end
     win.recommendMenu.opts.onPick("DPS")
     head.link=itemLink(278302)
-    ring.link=itemLink(ns.HunterRaid[2].Gear[11][10][2])
-    trinket.link=itemLink(ns.HunterRaid[2].Gear[13][1][2])
+    ring.link=itemLink(hunterBuilds[2].Gear[11][10][2])
+    trinket.link=itemLink(hunterBuilds[2].Gear[13][1][2])
     menu.onPick(0)
     assert(head.row.badgeString.text=="[TOP|cff00e6e62|r]")
     assert(ring.row.badgeString.text=="[TOP|cff00e6e610|r]" and ring.row.badgeRanked)
@@ -995,7 +1033,7 @@ do
     assert(trinket.row.badgeString.textColor[1]==0.25 and trinket.row.badgeString.textColor[2]==1
         and trinket.row.badgeString.textColor[3]==0.35, "BIS uses the retail ranked badge color")
     for i=11,12 do
-        ring.link=itemLink(ns.HunterRaid[2].Gear[11][i][2])
+        ring.link=itemLink(hunterBuilds[2].Gear[11][i][2])
         menu.onPick(0)
         assert(ring.row.badgeString.text=="[TOP|cff00e6e6"..i.."|r]" and ring.row.badgeRanked)
         checkRankSpacing(target)
@@ -1011,7 +1049,7 @@ assert(target.item1.badgeString.text=="")
 checkRankSpacing(target)
 assert(target.rowLayout.badgeX==rankLayout.badgeX)
 assert(a.spec==3 and b.spec==1 and QFXGearBriefCharacterDB.foreverHunterSpec==3)
-assert(target.slotCache[2].row.enchantFrame.enchantList==ns.HunterRaid[1].Enchant[2])
+assert(target.slotCache[2].row.enchantFrame.enchantList==hunterBuilds[1].Enchant[2])
 press(a.entry)
 assert(menu.checked(3) and win.owner==own and picks==4)
 assert(reads==before and calls==queries)
@@ -1070,8 +1108,8 @@ do
     menu.onPick(0)
     assert(a.spec==1 and a.detected==1 and a.points=="11 / 0 / 0" and not a.manual)
     assert(win.menu.text==menu.items()[1].label.." · "..a.labels[1])
-    assert(win.body:IsShown() and usageMatches(ns.HunterRaid[1],1))
-    assert(ns.ForeverPlayerBuild()==ns.HunterRaid[1])
+    assert(win.body:IsShown() and usageMatches(hunterBuilds[1],1))
+    assert(ns.ForeverPlayerBuild()==hunterBuilds[1])
     local prev=reads
     group=2
     rows={spending(10,1),spending(90,2),spending(20,8)}
@@ -1081,12 +1119,12 @@ do
     tick()
     tick()
     assert(reads==prev+1 and a.spec==2 and a.points=="2 / 8 / 1")
-    assert(usageMatches(ns.HunterRaid[2],1))
+    assert(usageMatches(hunterBuilds[2],1))
     menu.onPick(3)
     rows={spending(90,11)}
     e:event("TRAIT_CONFIG_UPDATED",502)
     tick()
-    assert(a.detected==1 and a.spec==3 and ns.ForeverPlayerBuild()==ns.HunterRaid[3])
+    assert(a.detected==1 and a.spec==3 and ns.ForeverPlayerBuild()==hunterBuilds[3])
     rows={}
     menu.onPick(0)
     assert(not a.spec and a.points=="0 / 0 / 0")
@@ -1108,7 +1146,7 @@ do
 end
 menu.onPick(2)
 win.recommendMenu.opts.onPick("DPS")
-local ring=ns.HunterRaid[2].Gear[11]
+local ring=hunterBuilds[2].Gear[11]
 local old11,old12=own.slotCache[11].link,own.slotCache[12].link
 own.slotCache[11].link,own.slotCache[12].link=itemLink(ring[2][2]),itemLink(ring[1][2])
 menu.onPick(2)
@@ -1117,7 +1155,7 @@ own.slotCache[11].link,own.slotCache[12].link=old11,old12
 do
     local left,right=own.slotCache[13],own.slotCache[14]
     local a,b=left.link,right.link
-    local pair=ns.HunterRaid[2].Gear[13]
+    local pair=hunterBuilds[2].Gear[13]
     for i=1,2 do
         left.link,right.link=itemLink(pair[i][2]),itemLink(pair[3-i][2])
         menu.onPick(2)
@@ -1140,15 +1178,15 @@ local row=own.slotCache[16].row
 shift=true
 row.scripts.OnEnter(row)
 local lines=table.concat(GameTooltip.lines)
-assert(lines:find("Item") and not lines:find("Spell") and lines:find("997 DPS") and lines:find("[BIS]",1,true) and not lines:find("%%"))
+assert(lines:find("Item") and not lines:find("Spell") and lines:find(hunterBuilds[2].Gear[16][1][1].." DPS",1,true) and lines:find("[BIS]",1,true) and not lines:find("%%"))
 assert(lines:find(spikeSource(),1,true))
-assert(select(2,lines:gsub(" %d+ DPS",""))==12)
+assert(select(2,lines:gsub(" %d+ DPS",""))==#hunterBuilds[2].Gear[16])
 GameTooltip.lines={}
 shift=false
 row.scripts.OnEnter(row)
 assert(select(2,table.concat(GameTooltip.lines):gsub(" %d+ DPS",""))==3)
 press(b.entry)
-assert(win.owner==target and usageMatches(ns.HunterRaid[2],1))
+assert(win.owner==target and usageMatches(hunterBuilds[2],1))
 press(b.entry)
 assert(not win:IsShown() and not win.owner)
 do
@@ -1189,7 +1227,7 @@ do
     tick()
     assert(reads==1 and b.spec==1 and b.points=="11 / 0 / 0")
     press(b.entry)
-    assert(win.owner==target and usageMatches(ns.HunterRaid[1],1))
+    assert(win.owner==target and usageMatches(hunterBuilds[1],1))
     assert(win.menu.text==menu.items()[1].label.." · "..b.labels[1])
     menu.onPick(2)
     rows={spent(2,9),spent(8,2)}
@@ -1197,8 +1235,8 @@ do
     tick()
     assert(b.manual==2 and b.spec==2 and b.detected==3 and b.points=="2 / 0 / 9")
     menu.onPick(0)
-    assert(b.spec==3 and usageMatches(ns.HunterRaid[3],1))
-    assert(a.spec==2 and QFXGearBriefCharacterDB.foreverHunterSpec==2 and ns.ForeverPlayerBuild()==ns.HunterRaid[2])
+    assert(b.spec==3 and usageMatches(hunterBuilds[3],1))
+    assert(a.spec==2 and QFXGearBriefCharacterDB.foreverHunterSpec==2 and ns.ForeverPlayerBuild()==hunterBuilds[2])
     menu.onPick(1)
     InspectFrame.unit="party1"
     rows=nil
@@ -1255,7 +1293,16 @@ tick()
 assert(b.enabled and b.entry:IsShown() and not win:IsShown())
 do
     local n,gears,heals=0,0,0
-    for class,builds in pairs(ns.ForeverBuilds) do
+    local recent, previous
+    local released=setmetatable({}, {__mode="v"})
+    for class in pairs(ns.ForeverClassData) do
+        local builds=ns.GetForeverBuilds(class,false)
+        if class=="HUNTER" then
+            assert(builds==hunterBuilds, "same-class inspection shares player data")
+        else
+            previous,recent=recent,class
+            released[class]=builds[1]
+        end
         function UnitClass(unit)
             if unit=="player" then return "Hunter","HUNTER" end
             return class,class
@@ -1347,7 +1394,7 @@ do
                     assert(win.usage.text==label and win.ranks[1].rate.text==format("%.1f%%",list[1][1]))
                 end
                 gears=gears+#list
-                assert(#list<=12)
+                assert(#list>=1 and #list<=12)
                 for i,row in ipairs(list) do
                     assert(ns.ForeverSourceCandidates[row[2]])
                     assert(i==1 or list[i-1][1]>row[1] or list[i-1][1]==row[1] and list[i-1][2]<row[2])
@@ -1355,13 +1402,26 @@ do
             end
             for _,list in pairs(build.Enchant) do
                 for _,row in ipairs(list) do
-                    assert(ns.HunterRaid.itemEnchantIDs[row[2]] or ns.HunterRaid.enchantIDs[-row[2]])
+                    assert(ns.ForeverData.itemEnchantIDs[row[2]] or ns.ForeverData.enchantIDs[-row[2]])
                 end
             end
         end
         press(b.entry)
     end
-    assert(n==28 and heals==5 and gears==4893)
+    local packedRows=0
+    for _,raw in pairs(ns.ForeverClassData) do
+        for row in raw:gmatch("\nGear %d+ ([^\n]+)") do
+            for _ in row:gmatch("%S+") do packedRows=packedRows+1 end
+        end
+    end
+    assert(n==28 and heals==5 and gears==packedRows, "all packed gear rows must be decoded")
+    assert(ns.GetForeverBuilds("HUNTER",true)==hunterBuilds)
+    collectgarbage("collect")
+    collectgarbage("collect")
+    assert(released[recent] and released[previous], "keep the last two inspected classes")
+    for class in pairs(released) do
+        assert(class==recent or class==previous, "ranking cache retained old inspect class "..class)
+    end
     local oldRole=UnitGroupRolesAssigned
     function UnitClass() return "Druid","DRUID" end
     function UnitGroupRolesAssigned() return "TANK" end

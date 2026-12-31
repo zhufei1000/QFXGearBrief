@@ -626,8 +626,22 @@ R:StopRefresh();R:Refresh();local requested=requests
 R:Refresh();assert(requests==requested,"repeated item loads")
 assert(requested>0)
 R:RequestRefresh();R.panel:Hide();tick();assert(not R.pending)
+assert(not R.owner and not R.data and not R.panel.renderedOwner and not R.panel.anchorFrame)
+for _,row in ipairs(R.panel.gear) do
+    assert(not row.choices and not row.enchant and not row.star.enchantList
+        and not row.star.enchant and not row.star.equippedRow)
+end
+for _,gem in ipairs(R.panel.gems) do assert(not gem.list) end
+for _,icon in ipairs(R.panel.omniumIcons) do assert(not icon.spell) end
+for _,col in ipairs(R.panel.consumableColumns) do
+    for _,row in ipairs(col.rows) do assert(not row.choices) end
+end
+assert(not R.panel.weaponBuff.choices)
 loaded=true
-R:Open(owner);combat=true
+R:Open(owner)
+assert(created==before and R.owner==owner and R.data==data and R.panel.gear[1].choices,
+    "reopen reuses the controls and restores the current recommendation")
+combat=true
 before=created
 R:RequestRefresh();R:Refresh()
 assert(created==before and R.dirty)
@@ -700,6 +714,9 @@ if TEST_READ_ADDON then
     if not TEST_REAL_DATA then assert(datasetCount==80) end
     if not realLike then assert(sampleCount==4000) end
     assert(created==before,"dataset changes allocated frames")
+    if QFXGearData.GetItemSources then
+        assert(not rawget(QFXGearData,"itemSources"), "tooltips must not expand the legacy catalog")
+    end
     R.panel:Hide();tick()
     print("PASS generated Lua databases: "..datasetCount.." datasets / "..sampleCount..(TEST_REAL_DATA and " real" or TEST_AGGREGATE_DATA and " aggregate" or " synthetic").." samples; zero added UI frames")
 end

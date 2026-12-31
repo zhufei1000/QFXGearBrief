@@ -1,9 +1,54 @@
 """Generate the embedded recommendation modules. The client only reads data tokens."""
-from collections import defaultdict
+from collections import Counter, defaultdict
+from itertools import product
+import re
+import string
+
+
+# Codes never contain digits, signs, quotes, backslashes or the token delimiter.
+# Up to two characters keeps them disjoint from booleans and timestamp names.
+ALPHABET = string.ascii_letters + "!#$%&'()*+/:;<=>?@^_{|}~"
+SOURCE_FIELDS = ("seasonID", "sourceType", "sourceName", "instanceID", "instanceName",
+                 "encounterID", "encounterName")
+
+
+def codebook(frequency, numbers):
+    # A numeric alias also costs a dictionary entry. Leave rare values literal.
+    savings = {k: (len(k) - 2) * (frequency[k] - 1) for k in numbers}
+    frequent = sorted((k for k in numbers if savings[k] > 12), key=savings.get, reverse=True)[:512]
+    symbols = [k for k in frequency if k.startswith(("s", "t")) and k != "true"]
+    symbols.extend(frequent)
+    codes = ("".join(chars) for size in (1, 2) for chars in product(ALPHABET, repeat=size))
+    ordered = sorted(symbols, key=frequency.get, reverse=True)
+    if len(ordered) > len(ALPHABET) + len(ALPHABET)**2:
+        raise ValueError("Too many distinct recommendation symbols")
+    return dict(zip(ordered, codes)), frequent
+
+
+def source_field(value):
+    if value is None:
+        return ""
+    if value == "":
+        return "%_"
+    return re.sub(r"[%|~\n\r]", lambda m: f"%{ord(m[0]):02X}", str(value))
+
+
+def build_sources(lua, sources):
+    groups = defaultdict(list)
+    for item_id, records in sorted(sources.items()):
+        rows = []
+        for row in records:
+            unknown = row.keys() - set(SOURCE_FIELDS)
+            if unknown:
+                raise ValueError(f"Unhandled item source fields: {unknown}")
+            rows.append("|".join(source_field(row.get(k)) for k in SOURCE_FIELDS))
+        groups["~".join(rows)].append(item_id)
+    packed = "\n".join(",".join(map(str, ids)) + ":" + rows for rows, ids in groups.items())
+    return HEADER + SOURCES.replace("{packed}", lua(packed))
 
 
 def build_embedded(lua, manifest, gear, consumables, sources):
-    layouts, strings = {}, {}
+    layouts, strings, numbers = {}, {}, {}
     # Keep changing build dates in the manifest only, so timestamp-only builds compare equal.
     stamps = {manifest[key]: key for key in ("updatedAt", "windowStart", "windowEnd")}
 
@@ -21,33 +66,35 @@ def build_embedded(lua, manifest, gear, consumables, sources):
             else:
                 yield strings.setdefault(value, "s" + str(len(strings)))
         else:
-            yield lua(value)
+            token = lua(value)
+            if type(value) in (int, float):
+                numbers[token] = value
+            yield token
 
-    files = {}
+    datasets, frequency = {}, Counter()
     for spec in sorted({sid for sid, _ in gear}):
         modes = {}
         for mode in ("mythic_plus", "raid"):
             key = (spec, mode)
             if key in gear:
-                modes[mode] = ",".join(encode([gear[key], consumables.get(key)]))
-        files[f"spec_{spec}.lua"] = HEADER + (
-            f"if RD and RD.Load then RD.specs[{spec}] = {lua(modes)} end\n")
+                modes[mode] = list(encode([gear[key], consumables.get(key)]))
+                frequency.update(modes[mode])
+        datasets[spec] = modes
 
-    # Identical loot locations share a read-only descriptor, keyed by all its fields.
-    groups = defaultdict(list)
-    for item_id, records in sorted(sources.items()):
-        groups[lua(records)].append(item_id)
-    lines = [HEADER, "if RD and RD.Load then", "    function RD.loadSources()",
-             "        local result = {}", "        local function group(ids, locations)",
-             '            for id in ids:gmatch("%d+") do result[tonumber(id)] = locations end',
-             "        end"]
-    for records, ids in groups.items():
-        lines.append(f'        group("{",".join(map(str, ids))}", {records})')
-    lines.extend(["        return result", "    end", "end", ""])
-    files["sources.lua"] = "\n".join(lines)
+    aliases, frequent = codebook(frequency, numbers)
+    files = {}
+    for spec, modes in datasets.items():
+        encoded = {mode: ",".join(aliases.get(t, t) for t in tokens) for mode, tokens in modes.items()}
+        files[f"spec_{spec}.lua"] = HEADER + (
+            f"if RD and RD.Load then RD.specs[{spec}] = {lua(encoded)} end\n")
+
+    fields = {aliases[v]: k for k, v in layouts.items()}
+    values = {aliases[v]: k for k, v in strings.items()}
+    values.update({aliases[t]: numbers[t] for t in frequent})
+    files["sources.lua"] = build_sources(lua, sources)
     files["core.lua"] = (CORE.replace("{manifest_lua}", lua(manifest))
-                         .replace("{fields}", lua({v: k for k, v in layouts.items()}))
-                         .replace("{strings}", lua({v: k for k, v in strings.items()})))
+                         .replace("{fields}", lua(fields))
+                         .replace("{strings}", lua(values)))
     return files
 
 
@@ -55,6 +102,87 @@ HEADER = """-- Generated by the GearBrief data builder.
 local _, ns = ...
 ns = ns or _G.QFXGearBriefDataNS or _G.InspectForEllesmereUIDataNS
 local RD = ns and ns.RecommendationData
+"""
+
+
+SOURCES = r"""
+if RD and RD.Load then
+    local packed = {packed}
+    local function text(value)
+        if value == "" then return nil end
+        if value == "%_" then return "" end
+        if not value:find("%", 1, true) then return value end
+        return (value:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
+    end
+
+    local function decode(entry)
+        local rows = {}
+        for line in entry:gmatch("[^~]+") do
+            local season, kind, name, instance, instanceName, encounter, encounterName =
+                line:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)$")
+            rows[#rows+1] = {
+                seasonID=tonumber(season), sourceType=text(kind), sourceName=text(name),
+                instanceID=tonumber(instance), instanceName=text(instanceName),
+                encounterID=tonumber(encounter), encounterName=text(encounterName),
+            }
+        end
+        return rows
+    end
+
+    function RD.bindSources(gear)
+        local index, cache, order
+        local cursor, limit = 1, 48
+        local function entries()
+            if index then return index end
+            index = {}
+            for ids, entry in packed:gmatch("([%d,]+):([^\n]*)") do
+                for id in ids:gmatch("%d+") do index[tonumber(id)] = entry end
+            end
+            packed = nil
+            return index
+        end
+
+        -- Older consumers iterate itemSources with pairs(). Lua 5.1 needs a
+        -- real table for this. Materialize it only on explicit legacy access.
+        local function materialize()
+            local all, groups = {}, cache or {}
+            for id, entry in pairs(entries()) do
+                if not groups[entry] then groups[entry] = decode(entry) end
+                all[id] = groups[entry]
+            end
+            index, cache, order = nil, nil, nil
+            return all
+        end
+        if getmetatable(gear) then
+            gear.itemSources = materialize()
+            return
+        end
+        gear.itemSources = nil
+        setmetatable(gear, {__index=function(self, key)
+            if key == "itemSources" then
+                local all = materialize()
+                rawset(self, key, all)
+                setmetatable(self, nil)
+                return all
+            end
+        end})
+
+        function gear:GetItemSources(id)
+            local all = rawget(self, "itemSources")
+            if all then return all[id] end
+            local entry = entries()[id]
+            if not entry then return end
+            if not cache then cache, order = {}, {} end
+            if cache[entry] then return cache[entry] end
+            local rows = decode(entry)
+            local previous = order[cursor]
+            if previous then cache[previous] = nil end
+            cache[entry], order[cursor] = rows, entry
+            cursor = cursor % limit + 1
+            return rows
+        end
+    end
+end
 """
 
 CORE = """-- Generated by the GearBrief data builder.
@@ -80,7 +208,7 @@ local values = {strings}
 values["true"], values["false"] = true, false
 values.updatedAt, values.windowStart, values.windowEnd = manifest.updatedAt, manifest.windowStart, manifest.windowEnd
 
--- Each tN names an ordered key list. Other tokens hold numbers or interned scalar values.
+-- Short codes name ordered key lists or shared scalars. Rare numbers stay literal.
 local function read(nextToken)
     local token = nextToken()
     local keys = fields[token]
@@ -136,9 +264,9 @@ function RD.Load(id, mode)
             return
         end
     end
-    if RD.loadSources then
-        gear.itemSources = RD.loadSources()
-        RD.loadSources, RD.sourcesLoaded = nil, true
+    if RD.bindSources then
+        RD.bindSources(gear)
+        RD.bindSources, RD.sourcesLoaded = nil, true
     end
     local pair = read(spec[mode]:gmatch("[^,]+"))
     gear:Register(id, mode, pair[1])

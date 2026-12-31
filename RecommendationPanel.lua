@@ -173,6 +173,29 @@ function R:Layout()
     end
 end
 
+-- Pooled controls outlive their owner. Release their references so eviction
+-- from the four-entry cache also releases records last shown in this panel.
+local function ReleasePanelData(panel)
+    R.data, R.owner, R.personal, R.reason = nil, nil, nil, nil
+    panel.renderedOwner, panel.renderedUnit, panel.renderedSpec, panel.renderedMode = nil, nil, nil, nil
+    panel.statInputSpec, panel.statInputMode = nil, nil
+    panel.anchorFrame = nil
+    panel:ClearAllPoints()
+    for _, row in ipairs(panel.gear) do
+        row.choices, row.enchant, row.link, row.displayLink, row.extra.link = nil, nil, nil, nil, nil
+        row.star.enchant, row.star.enchantList, row.star.equippedRow = nil, nil, nil
+        row.star.currentEnchantText = nil
+    end
+    for _, gem in ipairs(panel.gems) do
+        gem.list, gem.link, gem.name = nil, nil, nil
+    end
+    for _, icon in ipairs(panel.omniumIcons) do icon.spell = nil end
+    for _, column in ipairs(panel.consumableColumns) do
+        for _, row in ipairs(column.rows) do row.choices, row.link = nil, nil end
+    end
+    panel.weaponBuff.choices, panel.weaponBuff.link = nil, nil
+end
+
 function R:CreatePanel()
     if self.panel then return self.panel end
     local panel = CreateFrame("Frame", "QFXGearBriefRecommendationPanel", UIParent, "BackdropTemplate")
@@ -443,6 +466,8 @@ function R:CreatePanel()
             if stats:GetParent():IsShown() and (not QFXGearBriefDB or QFXGearBriefDB.ShowItemStats ~= false) then stats:Show() end
         end
         R.hiddenStats=nil
+        -- A temporarily hidden UIParent can leave the panel itself open.
+        if not panel:IsShown() then ReleasePanelData(panel) end
     end)
     table.insert(UISpecialFrames,"QFXGearBriefRecommendationPanel")
     return panel
@@ -486,6 +511,19 @@ local function Attach(frame)
         if R.owner == frame then R:RequestRefresh("layout") end
     end)
 end
+-- Complete inspections already refresh the owner via INSPECT_FRAME_SHOWN.
+-- Never fan a missing or partial result out to the player or comparison list.
+E:attachTrigger("UNIT_INSPECT_PARTIAL", function(_, guid)
+    local parent = InspectFrame
+    local frame = parent and parent.inspectFrame
+    if not frame or not frame:IsShown() or not parent:IsShown() then return end
+    local unit = ns.Readable(parent.unit)
+    if not unit or not guid or ns.Readable(UnitGUID(unit)) ~= guid then return end
+    if QFXGearBriefDB and (not QFXGearBriefDB.EnableGearLists or not QFXGearBriefDB.ShowInspectItemSheet) then return end
+    if InCombatLockdown() then R.sidebarDirty = true; return end
+    ShowInspectItemListFrame(unit, parent, frame.guid == guid and frame.itemLevel or nil)
+end)
+
 E:attachTrigger("INSPECT_FRAME_CREATED",function(_,frame) Attach(frame) end)
 
 E:attachTrigger("INSPECT_FRAME_SHOWN",function(_,frame)

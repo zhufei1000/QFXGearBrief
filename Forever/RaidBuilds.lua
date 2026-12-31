@@ -1,6 +1,6 @@
 -- Forever-only 20-player builds. Archon IDs do not identify client talent tabs.
 local _, ns = ...
-local data, read = ns.HunterRaid, ns.Readable
+local data, read = ns.ForeverData, ns.Readable
 local locale = GetLocale()
 local function tr(en, cn, tw)
     if locale == "zhCN" then return cn end
@@ -148,15 +148,14 @@ end
 
 -- Alternative scores follow the default row order. Sort each requested slot
 -- once without modifying the shared data used by other views or bag scoring.
-local rankedViews={}
 local function supported(build,key)
     return build and (key==build.metric or ((key=="DPS" or key=="USAGE") and build[key]~=nil))
 end
 
 local function rankedBuild(build,key)
     if not supported(build,key) or key==build.metric then return build end
-    local views=rankedViews[build]
-    if not views then views={}; rankedViews[build]=views end
+    local views=build.rankedViews
+    if not views then views={}; build.rankedViews=views end
     if not views[key] then
         local lists=setmetatable({}, {__index=function(cache,slot)
             local scores=build[key][slot]
@@ -193,14 +192,14 @@ end
 -- metric, regardless of either dropdown or whether the panel has ever opened.
 function ns.ForeverPlayerBuild()
     local class=read(select(2,UnitClass("player")))
-    local builds=ns.ForeverBuilds[class]
+    local builds=ns.GetForeverBuilds(class,true)
     if not builds then return end
     local manual=QFXGearBriefCharacterDB and QFXGearBriefCharacterDB[savedKey(class)]
     local index=builds[manual] and manual or detect("player",{class=class,spread={}})
     return builds[index]
 end
 
-local names = {}
+local names, storeName = ns.NewGearItemCache()
 local function decodeName(value)
     if not value:find("\\", 1, true) then return value end
     return (value:gsub("\\(.)", function(code)
@@ -210,40 +209,35 @@ local function decodeName(value)
         else return code end
     end))
 end
-local fallbackNames
-local function loadFallbackNames()
-    if fallbackNames then return fallbackNames end
-    fallbackNames = {}
-    local raw = data.fallbackTable
-    if type(raw) == "string" then
-        for line in raw:gmatch("[^\n]+") do
-            local id, cn, tw = line:match("^(%-?%d+)|([^|]*)|([^|]*)$")
-            if id then
-                local entry = {}
-                if cn ~= "" then entry.zhCN = decodeName(cn) end
-                if tw ~= "" then entry.zhTW = decodeName(tw) end
-                fallbackNames[tonumber(id)] = entry
-            end
-        end
+-- Plain searches use complete record boundaries, including the first row.
+-- Keep fallback results separate so hydrated item/spell names always win.
+local function nameRow(raw, key)
+    local start
+    if raw:sub(1,#key) == key then
+        start = #key + 1
+    else
+        local _, last = raw:find("\n"..key, 1, true)
+        if not last then return end
+        start = last + 1
     end
-    return fallbackNames
+    return raw:sub(start, (raw:find("\n",start,true) or (#raw+1))-1)
 end
-local namesById
-local function loadNames()
-    if namesById then return namesById end
-    namesById = {}
-    local raw = data.nameTable
-    if type(raw) == "string" then
-        for line in raw:gmatch("[^\n]+") do
-            local id, name = line:match("^(%-?%d+)|(.*)$")
-            if id then namesById[tonumber(id)] = decodeName(name) end
-        end
-    end
-    return namesById
-end
+
+local fallbackNames, storeFallback = ns.NewGearItemCache()
 local function fallbackName(id)
-    local fallback=loadFallbackNames()[id]
-    return fallback and fallback[locale] or loadNames()[id] or ("#"..math.abs(id))
+    if fallbackNames[id] then return fallbackNames[id] end
+    local key, name = id.."|"
+    if locale=="zhCN" or locale=="zhTW" then
+        local row = nameRow(data.fallbackTable,key)
+        if row then
+            local cn, tw = row:match("^([^|]*)|([^|]*)$")
+            name = locale=="zhCN" and cn or tw
+        end
+    end
+    if not name or name=="" then name = nameRow(data.nameTable,key) end
+    name = name and decodeName(name) or ("#"..math.abs(id))
+    storeFallback(id,name)
+    return name
 end
 
 local function displayName(id)
@@ -256,7 +250,7 @@ local function displayName(id)
     else
         name = read(C_Item.GetItemInfo(id))
     end
-    if name and name ~= "" then names[id] = name; return name end
+    if name and name ~= "" then storeName(id,name); return name end
     return fallbackName(id)
 end
 
@@ -355,7 +349,11 @@ local twoHandOnly={[-27837]=true,[-1248510]=true,[-7793]=true,[-1219580]=true,
 local shieldOnly={[-1220623]=true,[-13905]=true,[-20017]=true,[-20016]=true,
     [-13689]=true,[-1219581]=true,[-13817]=true,[12645]=true,[7967]=true}
 local heldOnly={[-1219577]=true,[-1219578]=true,[-1219579]=true}
-local filtered={shield={},held={},oneHand={}}
+-- Filtered lists must not pin the source lists of previous inspect targets.
+local weakKeys = {__mode="k"}
+local filtered = {
+    shield=setmetatable({},weakKeys), held=setmetatable({},weakKeys), oneHand=setmetatable({},weakKeys),
+}
 local function enchantOptions(build, slot, kind)
     if kind=="scope" then return scopes end
     if not build or not kind then return end
@@ -491,7 +489,7 @@ local function texture(parent,size,x,y)
 end
 
 -- Only successful, static item lookups are retained. Equipped links stay on the owner.
-local cache={}
+local cache, storeDetails = ns.NewGearItemCache()
 local function details(id)
     if cache[id] then return cache[id] end
     if id < 0 then
@@ -500,14 +498,15 @@ local function details(id)
         local link
         if C_Spell and C_Spell.GetSpellLink then link=read(C_Spell.GetSpellLink(spell)) end
         local info={name=displayName(id),icon=icon or 134400,link=link}
-        if icon and link then cache[id]=info end
+        if icon and link then storeDetails(id,info) end
         return info
     end
     local name,link,quality,_,_,_,_,_,_,icon=C_Item.GetItemInfo(id)
     name,link,quality,icon=read(name),read(link),read(quality),read(icon)
     local info={name=name or fallbackName(id),link=link,quality=quality,icon=icon or 134400}
     if name and link and icon then
-        cache[id],names[id]=info,name
+        storeDetails(id,info)
+        storeName(id,name)
     elseif not name then
         panel.waiting[id]=true
     end
@@ -1178,7 +1177,7 @@ end
 function ns.UpdateRaidBuild(frame, view)
     local state=frame.raidBuild
     local class=read(select(2,UnitClass(frame.unit)))
-    if not specs[class] or not frame.guid then
+    if not specs[class] or not ns.ForeverClassData[class] or not frame.guid then
         if state then
             state.enabled=false
             state.entry:Hide()
@@ -1191,7 +1190,7 @@ function ns.UpdateRaidBuild(frame, view)
         closeFor(frame)
         state.guid,state.enabled,state.manual=frame.guid,true,nil
         state.previewMetrics=nil
-        state.class,state.builds,state.labels=class,ns.ForeverBuilds[class],specs[class]
+        state.class,state.builds,state.labels=class,ns.GetForeverBuilds(class,frame.unit=="player"),specs[class]
         state.savedKey=savedKey(class)
         local saved=frame.unit=="player" and QFXGearBriefCharacterDB and QFXGearBriefCharacterDB[state.savedKey]
         if type(saved)=="number" and state.labels[saved] then state.manual=saved end

@@ -23,7 +23,7 @@ local function setup(c,index,loc)
     class,kind,equipment=c,loc,{}
     QFXGearBriefCharacterDB[c=="HUNTER" and "foreverHunterSpec" or "foreverSpec"..c]=index
     R:InvalidateGearUpgrades()
-    local build=ns.ForeverBuilds[class][index]
+    local build=ns.GetForeverBuilds(class,true)[index]
     assert(ns.ForeverPlayerBuild()==build)
     return build.Gear
 end
@@ -43,7 +43,8 @@ local function expect(id,reason)
 end
 
 -- Exercise every loaded specialization against its actual observed values.
-for c,builds in pairs(ns.ForeverBuilds) do
+for c in pairs(ns.ForeverClassData) do
+    local builds=ns.GetForeverBuilds(c,true)
     for index,b in ipairs(builds) do
         for _,slot in ipairs({1,11,13,16}) do
             local loc=({[1]="INVTYPE_HEAD",[11]="INVTYPE_FINGER",[13]="INVTYPE_TRINKET",[16]="INVTYPE_WEAPONMAINHAND"})[slot]
@@ -59,7 +60,8 @@ for c,builds in pairs(ns.ForeverBuilds) do
     end
 end
 -- Neither saved recommendations nor preview choices may change upgrade scoring.
-for c,builds in pairs(ns.ForeverBuilds) do
+for c in pairs(ns.ForeverClassData) do
+    local builds=ns.GetForeverBuilds(c,true)
     for index,b in ipairs(builds) do
         setup(c,index,"INVTYPE_HEAD")
         for _,key in ipairs({"DPS","USAGE"}) do
@@ -129,7 +131,7 @@ events:event("PLAYER_ROLES_ASSIGNED")
 expect(tank[1][2],"upgradeUsage")
 role="DAMAGER"
 events:event("GROUP_ROSTER_UPDATE")
-assert(ns.ForeverPlayerBuild()==ns.ForeverBuilds.DRUID[2])
+assert(ns.ForeverPlayerBuild()==ns.GetForeverBuilds("DRUID",true)[2])
 assert(R:GearUpgradeReason(link(tank[1][2]))~="upgradeUsage")
 local off=setup("HUNTER",1,"INVTYPE_WEAPONOFFHAND")[17][1][2]
 equipment[16]=link(99100)
@@ -276,8 +278,8 @@ tick()
 assert(not arrow.shown)
 -- With the lists closed, changing the active talent group alone must repaint
 -- the same button. Use reversed rankings so this survives new Archon snapshots.
-local previous=ns.HunterRaid[2].Gear[1]
-ns.HunterRaid[2].Gear[1]={{900,worst},{800,best}}
+local previous=ns.GetForeverBuilds("HUNTER",true)[2].Gear[1]
+ns.GetForeverBuilds("HUNTER",true)[2].Gear[1]={{900,worst},{800,best}}
 equipment[1]=link(worst)
 QFXGearBriefCharacterDB.foreverHunterSpec=nil
 local activeGroup=1
@@ -299,5 +301,5 @@ tick()
 tick()
 assert(not arrow.shown)
 expect(best,false)
-ns.HunterRaid[2].Gear[1]=previous
+ns.GetForeverBuilds("HUNTER",true)[2].Gear[1]=previous
 print("PASS Forever upgrade rules, reasons, bag layers and slot reuse",GetLocale(),TEST_RANGED)

@@ -17,6 +17,20 @@ def verify(path):
         assert not any(x.lower().endswith(forbidden) for x in names), "Clean payload violation"
         tocs=[x for x in names if x.endswith(".toc")]
         assert {toc.split("/")[0] for toc in tocs}=={ADDON}, f"Expected only the {ADDON} addon root"
+        assert tocs == [f"{ADDON}/{ADDON}.toc"], "Unexpected addon manifest"
+        assert archive.testzip() is None, "ZIP integrity check failed"
+        toc_data = archive.read(tocs[0]).decode("utf-8-sig").splitlines()
+        forever = any(line.startswith("## AllowLoadGameType:") and "camelot" in line for line in toc_data)
+        manifest = ROOT / ("Forever" if forever else "") / f"{ADDON}.toc"
+        assert toc_data == manifest.read_text(encoding="utf-8-sig").splitlines(), "TOC differs from source"
+        if path.name.startswith(ADDON+"_"):
+            assert path.name.startswith(ADDON+"_Forever_") == forever, "ZIP edition mismatch"
+        assert f"{ADDON}/LICENSE" in names
+        data = ROOT / ("Forever/Data" if forever else "GearData")
+        modules = {f"{ADDON}/{item.relative_to(ROOT).as_posix()}" for item in data.glob("*.lua")}
+        if forever:
+            modules.add(f"{ADDON}/Forever/BuildLoader.lua")
+        assert modules and modules <= names, f"Missing data modules: {sorted(modules-names)}"
         checked=set()
         def visit(name):
             assert name in names,"Missing dependency: "+name

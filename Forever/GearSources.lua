@@ -1,6 +1,6 @@
 -- Forever only. Query the exact item source, never other items sharing its appearance.
 local _, ns = ...
-local data, read = ns.HunterRaid, ns.Readable
+local data, read = ns.ForeverData, ns.Readable
 local events = LibStub:GetLibrary("LibEvent.7000")
 local locale = GetLocale()
 local function tr(en, cn, tw)
@@ -80,32 +80,20 @@ local function query(id, result)
     end
 end
 
-local cache = {}
+local cache, store = ns.NewGearItemCache()
 local function lookup(id, refresh)
     local result = cache[id]
     if not InCombatLockdown() and (refresh or not result or (not result.drop and GetTime() >= result.retry)) then
         result = {retry = GetTime() + 5}
         if not pcall(query, id, result) then result.status = "error" end
-        cache[id] = result
+        store(id,result)
     end
     return result
 end
 
--- Only retain gear in the recommendation lists. Do not store looter names or links.
-local gear, ids = {}, {}
-for _, builds in pairs(ns.ForeverBuilds) do
-    for _, build in ipairs(builds) do
-        for _, rows in pairs(build.Gear) do
-            for _, row in ipairs(rows) do
-                local id = row[2]
-                if id > 0 and not gear[id] then
-                    gear[id] = true
-                    ids[#ids+1] = id
-                end
-            end
-        end
-    end
-end
+-- The source catalog covers exactly the recommended gear across all classes.
+-- Use it directly so loot tracking never has to expand a class.
+local gear = ns.ForeverSourceCandidates
 
 local function observed(create)
     local db = QFXGearBriefDB
@@ -188,6 +176,8 @@ local scanning = false
 local function scan()
     if scanning then return end
     scanning = true
+    local ids = {}
+    for id in pairs(gear) do ids[#ids+1] = id end
     local counts = {api=0, observed=0, builtin=0, kind=0, missing=0}
     local i, sources, sample = 1, 0, nil
     -- Request item data in small batches before querying the collection on a cold client.

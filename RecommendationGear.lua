@@ -346,6 +346,8 @@ function R:RenderGear(row, equipped, owned)
     row.extra:Hide()
     row.star:Hide()
     row.enchant = slotData and slotData.enchant or nil
+    row.star.enchant = row.enchant
+    row.star.enchantList = slotData and slotData.enchantList or nil
     row.star.currentEnchantID = self.C.EquippedEnchantID(slot, self.owner and self.owner.slotCache)
     local equippedRow = self.owner and self.owner.slotCache and self.owner.slotCache[slot]
     row.star.equippedRow = equippedRow and equippedRow.row
@@ -405,8 +407,6 @@ function R:RenderGear(row, equipped, owned)
     end
     if row.enchant then
         local anchor = (own and item and own ~= item.itemID) and row.extra or row
-        row.star.enchant = row.enchant
-        row.star.enchantList = slotData and slotData.enchantList or nil
         row.star:ClearAllPoints()
         if row.starSide == "left" then
             row.star:SetPoint("TOPRIGHT",anchor,"TOPLEFT",-2,-4)

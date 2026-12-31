@@ -933,7 +933,7 @@ def main() -> None:
             shutil.rmtree(lazy_dir)
         lazy_dir.mkdir(parents=True)
         for name, content in sorted(files.items()):
-            (lazy_dir / name).write_text(content, encoding="utf-8")
+            (lazy_dir / name).write_bytes(content.encode("utf-8"))
         spec_ids = sorted(int(p.stem.split("_")[1]) for p in lazy_dir.glob("spec_*.lua"))
         toc_lines = ["GearData\\core.lua", "GearData\\sources.lua"]
         toc_lines += [f"GearData\\spec_{s}.lua" for s in spec_ids]
