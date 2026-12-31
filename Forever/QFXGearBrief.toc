@@ -1,0 +1,45 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: QFX GearBrief
+## IconTexture: Interface\AddOns\QFXGearBrief\texture\settings\qfx-gearbrief.blp
+## Version: v2.3.76
+## LastUpdated: 2026-12-29
+## Author: 群飞轩 (QFX)
+## X-License: MIT
+## SavedVariables: QFXGearBriefDB, InspectForEllesmereUIDB
+## SavedVariablesPerCharacter: QFXGearBriefCharacterDB, InspectForEllesmereUICharacterDB
+## Notes: Character and inspect gear, item levels, durability and enchants
+## Notes-zhCN: 人物装备与观察清单、装等、耐久和附魔
+## Notes-zhTW: 人物裝備與觀察清單、裝等、耐久和附魔
+## OptionalDeps: EllesmereUI, QFXAddonManager
+
+libs\lib.xml
+locales\locales.xml
+Compatibility.lua
+EllesmereSkin.lua
+libs\QFXWidgets.lua
+DisplayStyles.lua
+Options.lua
+Forever\Profile.lua
+GearItemCache.lua
+GearIcons.lua
+GearDurability.lua
+GearIconLayout.lua
+GearLevels.lua
+InspectFonts.lua
+InspectItems.lua
+Forever\SetSummary.lua
+InspectUnit.lua
+InspectUnitGemAndEnchant.lua
+Forever\HunterRaid.lua
+Forever\HunterSources.lua
+Forever\SourceText.lua
+Forever\GearSources.lua
+Forever\RaidBuilds.lua
+RecommendationLocale.lua
+Forever\Upgrades.lua
+BagSlotAdapters.lua
+RecommendationUpgradeDisplay.lua
+Forever\Panels.lua
+ManagerBridge.lua
+SettingsWindow.lua

@@ -41,29 +41,38 @@ jobs:
           python-version: '3.12'
       - name: Install test dependency
         run: python -m pip install -r tests/requirements.txt
-      - name: Check version and build installable ZIP
+      - name: Check version and build installable ZIPs
         run: python tools/package_recommendations.py --tag "$RELEASE_TAG"
-      - name: Test Lua and recommendation data
-        run: python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
-      - name: Verify package and generate SHA256
+      - name: Test Lua, recommendation data and trinket rankings
         run: |
-          python tools/verify_packages.py dist/*.zip
+          python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
+          python -m unittest tests/test_trinket_ranking.py
+      - name: Verify packages and generate SHA256
+        run: |
+          version="${RELEASE_TAG#v}"
+          python tools/verify_packages.py "dist/QFXGearBrief_${version}.zip" "dist/QFXGearBrief_Forever_${version}.zip"
           cd dist
-          sha256sum *.zip > SHA256SUMS.txt
+          sha256sum "QFXGearBrief_${version}.zip" "QFXGearBrief_Forever_${version}.zip" > SHA256SUMS.txt
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          assets=(
+            "dist/QFXGearBrief_${version}.zip"
+            "dist/QFXGearBrief_Forever_${version}.zip"
+            "dist/SHA256SUMS.txt"
+          )
           if gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft > release-state.txt 2>/dev/null; then
             if [ "$(cat release-state.txt)" = "false" ]; then
               echo "Release $RELEASE_TAG is already published; preserving its assets."
               exit 0
             fi
-            gh release upload "$RELEASE_TAG" dist/*.zip dist/SHA256SUMS.txt --clobber
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
           else
-            gh release create "$RELEASE_TAG" dist/*.zip dist/SHA256SUMS.txt \
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
               --verify-tag --draft --title "QFX GearBrief $RELEASE_TAG" --generate-notes
           fi
           gh release edit "$RELEASE_TAG" --draft=false
@@ -73,12 +82,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          file="QFXGearBrief_${RELEASE_TAG#v}.zip"
-          gh release download "$RELEASE_TAG" --dir published --pattern "$file" --pattern SHA256SUMS.txt
+          version="${RELEASE_TAG#v}"
+          retail="QFXGearBrief_${version}.zip"
+          forever="QFXGearBrief_Forever_${version}.zip"
+          gh release download "$RELEASE_TAG" --dir published --pattern "$retail" --pattern "$forever" --pattern SHA256SUMS.txt
+          for asset in "$retail" "$forever" SHA256SUMS.txt; do
+            test -s "published/$asset"
+          done
           (cd published && sha256sum --check SHA256SUMS.txt)
-          python tools/verify_packages.py "published/$file"
+          grep -Fq "  $retail" published/SHA256SUMS.txt
+          grep -Fq "  $forever" published/SHA256SUMS.txt
+          python tools/verify_packages.py "published/$retail" "published/$forever"
           gh release view "$RELEASE_TAG" --json body --jq '.body // ""' > changelog.md
-          echo "Verified $file on GitHub Release $RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified $retail and $forever on GitHub Release $RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
       - name: Report skipped CurseForge upload
         if: env.HAS_CF_TOKEN != 'true'
         run: echo 'CurseForge skipped (CF_API_TOKEN is unset)' >> "$GITHUB_STEP_SUMMARY"

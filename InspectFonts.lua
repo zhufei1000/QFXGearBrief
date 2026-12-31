@@ -75,7 +75,8 @@ local function style(frame, capture)
     local item = resolve(db.InspectItemFont)
     local i = 1
     while frame["item"..i] do
-        apply(frame["item"..i].itemString, item, defaults.item)
+        local row = frame["item"..i]
+        apply(row.itemString, item, defaults.item)
         i = i + 1
     end
 end

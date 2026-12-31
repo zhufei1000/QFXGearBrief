@@ -54,6 +54,8 @@ ARCHON_SLOT_MAP = {
 }
 WEAPON_SLOTS = (16, 17)
 TRINKET_SLOTS = (13, 14)
+TANK_SPECS = {66, 73, 104, 250, 268, 581}
+HEALER_SPECS = {65, 105, 256, 257, 264, 270, 1468}
 
 CONSUMABLE_KEYS = {
     "flask": "flask",
@@ -183,19 +185,33 @@ def build_gear_record(ov: dict, gear_page: dict | None, version: str,
     gear_slots: dict = {}
     tables = (gear_page or {}).get("gearTables") or {}
     for slot_key, table in tables.items():
+        slot = int(slot_key)
         rows = [row for row in (table.get("rows") or []) if row.get("itemID")]
+        metric = None
+        if slot in WEAPON_SLOTS or (slot in TRINKET_SLOTS and record["specID"] not in TANK_SPECS):
+            metric = "hps" if record["specID"] in HEALER_SPECS else "dps"
+            # Stable sort keeps Archon order for ties and for missing scores at the end.
+            rows.sort(key=lambda row: row.get(metric) or 0, reverse=True)
         if rows:
             ranked_items = [int(row["itemID"]) for row in rows[:12]]
             top3 = [item_entry(row, sample) or {
                 "itemID": int(row["itemID"]), "bis": row.get("bis") or None
             } for row in rows[:3]]
             compiled_slot = {"top3": top3, "rankedItems": ranked_items}
+            # The tooltip must distinguish a measured gain from a tie or an unlisted item.
+            if slot in WEAPON_SLOTS or slot == TRINKET_SLOTS[0]:
+                compiled_slot["rankValues"] = [row.get(metric or "popularity") or 0 for row in rows[:12]]
+            if metric:
+                compiled_slot["weaponMetric" if slot in WEAPON_SLOTS else "trinketMetric"] = metric.upper()
+                for entry, row in zip(top3, rows):
+                    if row.get(metric):
+                        entry["throughput"] = row[metric]
             top_ids = set(ranked_items[:3])
             bis_ids = {int(row["itemID"]) for row in rows[3:]
                        if row.get("bis") and int(row["itemID"]) not in top_ids}
             if bis_ids:
                 compiled_slot["bisItems"] = {item_id: True for item_id in sorted(bis_ids)}
-            gear_slots[int(slot_key)] = compiled_slot
+            gear_slots[slot] = compiled_slot
 
     # 戒指/饰品是共享榜单: 第一槽为榜首, 第二槽从第 2 推荐起(保持降序)
     for first_slot, second_slot in ((11, 12), (13, 14)):

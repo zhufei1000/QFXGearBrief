@@ -45,11 +45,13 @@ function Icons.Place(text, parent, anchor)
 end
 
 function Icons.LevelEnabled(kind)
+    if ns.Forever and kind ~= "PaperDoll" and kind ~= "Inspect" and kind ~= "Bag" then return false end
     local db = QFXGearBriefDB
     return db and db.EnableItemLevel and db["EnableItemLevel" .. kind]
 end
 
 function Icons.SlotEnabled(kind)
     local db = QFXGearBriefDB
+    if ns.Forever then return kind=="Bag" and db and db.EnableSlotTextBag end
     return kind ~= "PaperDoll" and kind ~= "Inspect" and db and db.EnableSlotText and db["EnableSlotText" .. kind]
 end

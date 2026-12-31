@@ -119,6 +119,7 @@ for key in pairs(splitSettings) do settingEvents[key] = "SIDEBAR_DISPLAY_CHANGED
 local featureMasters = {EnableUpgradeProgress = true, EnableEnchants = true, EnableGems = true}
 
 function ns.GetSetting(key)
+    if ns.FixedSettings and ns.FixedSettings[key] ~= nil then return ns.FixedSettings[key] end
     -- Migration already runs on ADDON_LOADED / VARIABLES_LOADED and before the
     -- first write. Do not rescan both legacy tables on every control refresh.
     if type(QFXGearBriefDB) ~= "table" and ns.MigrateLegacyDatabases then ns.MigrateLegacyDatabases() end
@@ -128,6 +129,7 @@ function ns.GetSetting(key)
 end
 
 function ns.SetSetting(key, value)
+    if ns.FixedSettings and ns.FixedSettings[key] ~= nil then return false end
     if type(QFXGearBriefDB) ~= "table" then
         if ns.MigrateLegacyDatabases then ns.MigrateLegacyDatabases() end
         if type(QFXGearBriefDB) ~= "table" then QFXGearBriefDB = {} end

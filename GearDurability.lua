@@ -9,6 +9,8 @@ local CharacterPaperDollButtons = {
     CharacterTrinket0Slot, CharacterTrinket1Slot, CharacterMainHandSlot, CharacterSecondaryHandSlot
 }
 
+if ns.HasRangedSlot then table.insert(CharacterPaperDollButtons, CharacterRangedSlot) end
+
 local function GetDurabilityFrame(button)
     if (not button) then return end
     if (not button.QFXGearBriefDurabilityFrame) then

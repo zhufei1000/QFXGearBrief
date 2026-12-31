@@ -24,9 +24,13 @@ local statTokens = {
     crit = "ITEM_MOD_CRIT_RATING_SHORT", haste = "ITEM_MOD_HASTE_RATING_SHORT",
     mastery = "ITEM_MOD_MASTERY_RATING_SHORT", versatility = "ITEM_MOD_VERSATILITY",
 }
-local rankForBonus, trackCaps = {}, {}
-for _, track in ipairs(ns.upgradeTracks) do
-    trackCaps[track.levels[track.baseRanks or #track.ids]] = true
+local rankForBonus, trackCaps, ascendedNeckCaps = {}, {}, {}
+-- The season table is ordered from Adventurer (1) to Myth (5), as in ns.UpgradeTier.
+for tier, track in ipairs(ns.upgradeTracks) do
+    trackCaps[track.levels[track.baseRanks or #track.ids]] = tier
+    if track.baseRanks and track.baseRanks < #track.ids then
+        ascendedNeckCaps[track.levels[#track.ids]] = tier
+    end
     for rank, id in ipairs(track.ids) do
         rankForBonus[id] = {track = track, rank = rank}
     end
@@ -43,6 +47,9 @@ end
 
 local function ItemString(link)
     if C.Safe(link) and type(link) == "string" then
+        -- The item cache is keyed by normalized item strings. Some providers
+        -- supply these directly, so a hit needs no further pattern matching.
+        if items[link] ~= nil then return link end
         return link:match("|H(item:[^|]+)|h") or link:match("^(item:[%d:%-]+)$")
     end
 end
@@ -56,7 +63,7 @@ local function TrackFields(link)
     if count == 0 then return fields end
     if count < 0 or 13 + count > #fields then return end
 
-    local entry, position, catalystBonus
+    local entry, position, catalystBonus, crestTier
     for i = 14, 13 + count do
         local bonus = tonumber(fields[i])
         local found = rankForBonus[bonus]
@@ -65,8 +72,9 @@ local function TrackFields(link)
             entry, position = found, i
         end
         if bonus == catalyst.bonusID then catalystBonus = true end
+        if bonus == 13835 then crestTier = 4 elseif bonus == 13836 then crestTier = 5 end
     end
-    return fields, entry, position, catalystBonus
+    return fields, entry, position, catalystBonus, crestTier
 end
 
 local function UpgradeMatches(link, track, rank, info, itemLevel)
@@ -108,10 +116,12 @@ local function RequestItem(itemID)
     R:RequestItem(itemID, "upgrade")
 end
 
-local function WithPlainRatings(link, modifiers)
+local function WithPlainRatings(link, modifiers, jewelry)
     local stats = Item.GetItemStats(link)
     if not IsReadableTable(stats) then return end
+    if jewelry and not next(stats) then return end
     local ratings = {}
+    if next(modifiers) then ratings.base = {} end
     local found = false
     for key, token in pairs(statTokens) do
         local value = stats[token]
@@ -119,10 +129,14 @@ local function WithPlainRatings(link, modifiers)
         value = C.Number(value)
         if value and value > 0 then found = true end
         ratings[key] = (value or 0) + (modifiers[key] or 0)
+        if ratings.base then ratings.base[key] = value or 0 end
     end
     if found then return ratings end
     return false
 end
+
+-- Primary gems in the Archon data have no static secondary ratings.
+local primaryGems = {[240983]=true,[240967]=true,[240969]=true,[240971]=true,[213743]=true}
 
 local function ExtractModifiers(fields)
     local totals = {}
@@ -131,9 +145,12 @@ local function ExtractModifiers(fields)
         if id ~= 0 then
             local catalog = index == 2 and ns.upgradeEnchants or ns.upgradeGems
             local stats = catalog[id]
-            if not stats then return end
-            for key, amount in pairs(stats) do
-                totals[key] = (totals[key] or 0) + amount
+            if stats then
+                for key, amount in pairs(stats) do
+                    totals[key] = (totals[key] or 0) + amount
+                end
+            elseif index == 2 or not primaryGems[id] then
+                totals.unknown = true
             end
         end
         fields[index] = "0"
@@ -141,7 +158,7 @@ local function ExtractModifiers(fields)
     return totals
 end
 
-local function IsPlainArmor(link)
+local function CanScoreRatings(link)
     local tooltipAPI, lineType = C_TooltipInfo, Enum and Enum.TooltipDataLineType
     if not (tooltipAPI and tooltipAPI.GetHyperlink and lineType) then return false end
     local data = tooltipAPI.GetHyperlink(link)
@@ -154,6 +171,40 @@ local function IsPlainArmor(link)
             or kind == lineType.ItemSpellTriggerOnProc then return false end
     end
     return true
+end
+
+-- A client-reported track can be valid even when its cap is outside our
+-- projection table. Keep missing or unreadable progress distinct from no track.
+local function JewelryHasTrack(item, info)
+    if item.trackLevel then return true end
+    if not Item.GetItemUpgradeInfo or not C.Safe(info) then return end
+    if info == nil and not item.unknownTrack then return false end
+    if not IsReadableTable(info) then return end
+    local current, maximum = C.Number(info.currentLevel), C.Number(info.maxLevel)
+    if current and maximum and current > 0 and maximum > 0 then return true end
+    if current == 0 and maximum == 0 and not item.unknownTrack then return false end
+end
+
+-- Match maximum quality crafts to the cap for their tier. These offsets
+-- classify the item only. Rating reads always use the actual crafted link.
+local function CraftedJewelryTier(item, rarity, crestTier)
+    local level = item.itemLevel
+    local neck = item.kind == "neck"
+    local cap = level + (neck and level == 337 and 4 or 3)
+    local tier = trackCaps[cap] or (neck and ascendedNeckCaps[cap])
+    local quality = C.CraftedQuality(item.id, item.link)
+    if quality == 5 and tier then return tier, cap end
+
+    -- A lower-quality craft can share a level with a different tier's max.
+    if crestTier then return crestTier end
+    if not quality or quality == 5 then return end
+    local first = rarity == 4 and 3 or 1
+    local last = rarity == 3 and 2 or #ns.upgradeTracks
+    for tier = first, last do
+        local track = ns.upgradeTracks[tier]
+        local maxCraft = track.levels[(track.baseRanks or #track.ids) - 1]
+        if level >= track.levels[1] and level <= maxCraft then return tier end
+    end
 end
 
 local function ReadItem(link)
@@ -171,7 +222,7 @@ local function ReadItem(link)
     local slots = location and equipSlots[location]
     if not slots or (classID ~= 4 and classID ~= 2) then return false end
 
-    local name, _, _, _, requiredLevel, _, _, _, _, _, _, _, _, _, _, setID = Item.GetItemInfo(link)
+    local name, _, rarity, _, requiredLevel, _, _, _, _, _, _, _, _, _, _, setID = Item.GetItemInfo(link)
     if not (C.Safe(name) and name) then RequestItem(id); return end
     local itemLevel = (shared and shared.level) or C.Number(Item.GetDetailedItemLevelInfo(link))
     if not C.Safe(setID) or not itemLevel or itemLevel <= 0 then return end
@@ -191,7 +242,7 @@ local function ReadItem(link)
             item.limitCategory, item.limitMax = C.Number(category), C.Number(limit) or 0
         end
     end
-    local _, entry, _, catalystBonus = TrackFields(link)
+    local _, entry, _, catalystBonus, crestTier = TrackFields(link)
     item.catalystBonus = catalystBonus
     local info = Item.GetItemUpgradeInfo and Item.GetItemUpgradeInfo(link)
     if entry and IsReadableTable(info) and UpgradeMatches(link, entry.track, entry.rank, info, itemLevel) then
@@ -202,8 +253,27 @@ local function ReadItem(link)
         local rank = IsReadableTable(info) and C.Number(info.currentLevel)
         item.unknownTrack = entry ~= nil or (rank and rank > 0)
         local craftedCap = itemLevel + 3
-        if not item.unknownTrack and trackCaps[craftedCap] and C.CraftedQuality(id, link) then
+        if not jewelryKinds[kind] and not item.unknownTrack and trackCaps[craftedCap] and C.CraftedQuality(id, link) then
             item.trackLevel = craftedCap
+        end
+    end
+    if jewelryKinds[kind] then
+        item.hasTrack = JewelryHasTrack(item, info)
+        if item.hasTrack == nil then
+            ns.UpgradeItems.pendingReads = ns.UpgradeItems.pendingReads + 1
+            return
+        elseif item.hasTrack then
+            item.trackTier = trackCaps[item.trackLevel] or (ns.UpgradeTier and ns.UpgradeTier(info))
+            -- A client-confirmed track outside the projection table can still
+            -- use the item's actual ratings. Never project a mismatched bonus.
+            if not entry then item.unknownTrack = nil end
+        else
+            local tier, cap = CraftedJewelryTier(item, C.Number(rarity), crestTier)
+            if tier then
+                local track = ns.upgradeTracks[tier]
+                item.hasTrack, item.trackTier = true, tier
+                item.trackLevel = cap or track.levels[track.baseRanks or #track.ids]
+            end
         end
     end
     return item
@@ -224,35 +294,76 @@ local function ReadRatings(item)
         or (not item.trackLevel and not jewelryKinds[item.kind]) then return false end
     local fields, entry, position = TrackFields(item.link)
     if not fields then return false end
+    local jewelry = jewelryKinds[item.kind]
     local modifiers = ExtractModifiers(fields)
-    if not modifiers then return false end
     local ratingLink = "item:" .. table.concat(fields, ":")
-    local plain = IsPlainArmor(ratingLink)
-    if not plain then return plain end
+    -- Jewelry effects never participate in the static score. The tooltip can
+    -- still be loading when the item is moved from equipment to a bag.
+    if not jewelry then
+        local canScore = CanScoreRatings(ratingLink)
+        if not canScore then return canScore end
+    end
 
-    -- Crafted gear and jewelry without a real upgrade track use their actual ratings.
+    -- Only validated rank bonuses can be projected. Crafts use actual ratings.
     if entry and entry.rank < (entry.track.baseRanks or #entry.track.ids) then
         ratingLink = MaxRankLink(fields, entry.track, position)
+        if ratingLink == nil then return nil, true end
     end
-    if not ratingLink then return ratingLink end
-    return WithPlainRatings(ratingLink, modifiers)
+    if not ratingLink then return false end
+    local ratings = WithPlainRatings(ratingLink, modifiers, jewelry)
+    -- Without a display scheduler, leave the next direct query free to retry.
+    if jewelry and ratings == nil and R.RequestGearUpgradeDisplay then return nil, true end
+    if ratings and modifiers.unknown then ratings.unknown = true end
+    return ratings
 end
 
+local projectionAttempts = 3
 local function GetRatings(item)
-    -- false is a confirmed exclusion. nil means this comparison needs another read.
-    if item.ratings == nil then
-        item.ratings = ReadRatings(item)
-        if item.ratings == nil then
-            ns.UpgradeItems.pendingReads = ns.UpgradeItems.pendingReads + 1
+    if item.ratings ~= nil then return item.ratings or nil end
+    -- Keep one unreadable projection from consuming all retries in one bag pass.
+    -- After two retries, cache the verdict until a normal invalidation. Leave
+    -- ratings unset so a later equipment refresh can recover without a reload.
+    if item.projectionRetryAt and GetTime() < item.projectionRetryAt then
+        if item.projectionMisses >= projectionAttempts then return end
+    else
+        local ratings, missingProjection = ReadRatings(item)
+        if not missingProjection then
+            item.projectionRetryAt, item.projectionMisses = nil, nil
+            item.ratings = ratings
+            if ratings ~= nil then return ratings or nil end
+        else
+            item.projectionMisses = (item.projectionMisses or 0) + 1
+            item.projectionRetryAt = GetTime() + 0.15
+            if item.projectionMisses >= projectionAttempts then return end
         end
     end
-    return item.ratings or nil
+    if item.projectionRetryAt and R.RequestGearUpgradeDisplay then R:RequestGearUpgradeDisplay() end
+    ns.UpgradeItems.pendingReads = ns.UpgradeItems.pendingReads + 1
 end
 
 ns.UpgradeItems = {
     pendingReads = 0,
     Get = GetItem, Ratings = GetRatings, Key = ItemString,
     IsReadableTable = IsReadableTable, Jewelry = jewelryKinds,
+    Cached = function(key)
+        local item = items[key]
+        if item ~= stale then return item end
+    end,
+    -- Both hands share partners. Paired rings/trinkets share the first slot.
+    BagGroup = function(key)
+        local item = items[key]
+        if item == false then return false end
+        local slots
+        if item and item ~= stale then
+            slots = item.slots
+        else
+            local id, _, _, location = Item.GetItemInfoInstant(key)
+            if not C.Number(id) or not C.Safe(location) or not location then return end
+            slots = equipSlots[location]
+        end
+        if not slots then return false end
+        return slots[1] == 17 and 16 or slots[1]
+    end,
     Forget = function(key)
         if not key or items[key] == nil or items[key] == stale then return false end
         items[key] = stale

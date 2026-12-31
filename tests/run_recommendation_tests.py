@@ -6,6 +6,19 @@ import argparse
 
 ROOT=Path(__file__).resolve().parents[1]
 
+
+def client_runtime(forever=False):
+    runtime = LuaRuntime(unpack_returned_tuples=True)
+    runtime.execute("""
+        WOW_PROJECT_MAINLINE, WOW_PROJECT_CLASSIC = 1, 2
+        WOW_PROJECT_WRATH_CLASSIC, WOW_PROJECT_CAMELOT = 11, 18
+    """)
+    g = runtime.globals()
+    g.WOW_PROJECT_ID = g.WOW_PROJECT_CAMELOT if forever else g.WOW_PROJECT_MAINLINE
+    g.TEST_FOREVER = forever
+    return runtime
+
+
 # Public identity and compatibility contract for the QFX GearBrief rename.
 toc_text=(ROOT/"QFXGearBrief.toc").read_text(encoding="utf-8-sig")
 assert "## Title: QFX GearBrief" in toc_text
@@ -61,21 +74,29 @@ for path in paths:
     check=runtime.eval("function(text,name) local f,e=loadstring(text,name); if not f then error(e) end end")
     check(path.read_text(encoding="utf-8-sig"),str(path))
 print("All workspace Lua files parse under Lua 5.1")
-migration_runtime=LuaRuntime(unpack_returned_tuples=True)
+for locale in ("zhCN", "zhTW", "enUS", "ruRU"):
+    for ranged in (True, False):
+        forever = client_runtime(forever=True)
+        forever.globals().TEST_RANGED = ranged
+        forever.eval('assert(loadfile("tests/inspect_display_runtime.lua"))')(locale, False)
+migration_runtime=client_runtime()
 migration_runtime.eval('assert(loadfile("tests/migration_runtime.lua"))')()
-data_runtime=LuaRuntime(unpack_returned_tuples=True)
+data_runtime=client_runtime()
 data_runtime.globals().TEST_DATA_MODULES=data_runtime.table_from([p.relative_to(ROOT).as_posix() for p in sorted((ROOT/"GearData").glob("spec_*.lua"))])
 data_runtime.eval('assert(loadfile("tests/data_loading_runtime.lua"))')()
-LuaRuntime(unpack_returned_tuples=True).eval('assert(loadfile("tests/upgrade_runtime.lua"))')()
+client_runtime().eval('assert(loadfile("tests/upgrade_runtime.lua"))')()
+for forever_client in (False, True):
+    for host in ("Native", "Bagnon", "NDui", "ElvUI", "ArkInventory", "Baganator"):
+        client_runtime(forever_client).eval('assert(loadfile("tests/bag_visibility_runtime.lua"))')(host)
 for locale in ("enUS","zhCN","zhTW","ruRU","deDE","frFR","esES","esMX","koKR","itIT","ptBR"):
-    LuaRuntime(unpack_returned_tuples=True).eval('assert(loadfile("tests/gear_levels_runtime.lua"))')(locale)
-    entry_runtime=LuaRuntime(unpack_returned_tuples=True)
+    client_runtime().eval('assert(loadfile("tests/gear_levels_runtime.lua"))')(locale)
+    entry_runtime=client_runtime()
     entry_run=entry_runtime.eval('assert(loadfile("tests/settings_entry_runtime.lua"))')
     entry_run(locale)
-    stats_runtime=LuaRuntime(unpack_returned_tuples=True)
+    stats_runtime=client_runtime()
     stats_runtime.eval('assert(loadfile("tests/audit_runtime.lua"))')(locale)
     for skin in (False,True):
-        runtime=LuaRuntime(unpack_returned_tuples=True)
+        runtime=client_runtime()
         if args.database_dir:
             runtime.globals().TEST_REAL_DATA=args.real_data
             runtime.globals().TEST_AGGREGATE_DATA=args.aggregate
@@ -102,7 +123,7 @@ for locale in ("enUS","zhCN","zhTW","ruRU","deDE","frFR","esES","esMX","koKR","i
         run=runtime.eval('assert(loadfile("tests/recommendation_runtime.lua"))')
         run(locale,skin)
         for green_state in (False,True) if locale in ("zhCN","zhTW") else (False,):
-            display_runtime=LuaRuntime(unpack_returned_tuples=True)
+            display_runtime=client_runtime()
             display_runtime.globals().TEST_GREEN_STATE=green_state
             display_run=display_runtime.eval('assert(loadfile("tests/inspect_display_runtime.lua"))')
             display_run(locale,skin)

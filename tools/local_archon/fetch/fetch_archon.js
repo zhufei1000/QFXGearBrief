@@ -13,6 +13,7 @@
  *   node fetch_archon.js --limit 4
  *   node fetch_archon.js
  *   node fetch_archon.js --workers 5
+ *   node fetch_archon.js --target both --workers 13
  *
  * --workers N opens up to N tabs in the same verified Edge session. Each tab
  * takes its next URL from one shared queue. If
@@ -28,7 +29,9 @@ const path = require('path');
 const BASE = __dirname;
 const PROFILE_DIR = path.join(BASE, '.browser-profile');
 const URLS_FILE = path.join(BASE, 'urls.json');
+const FOREVER_URLS = path.join(BASE, 'forever_urls.json');
 const DEFAULT_OUT = path.resolve(BASE, '..', 'in', 'auto');
+const FOREVER_OUT = path.resolve(BASE, '..', 'in', 'forever', 'all');
 const MIN_SIZE = 50000;
 const NAVIGATION_TIMEOUT_MS = 30000;
 const DATA_TIMEOUT_MS = 10000;
@@ -42,7 +45,7 @@ function parseArgs(argv) {
     list: false, force: false, background: false,
     spec: null, mode: null, category: null, limit: 0,
     minDelay: 3, maxDelay: 6, humanTimeoutMin: 15, workers: 1,
-    out: DEFAULT_OUT,
+    target: 'retail',
     // CI only: headless run behind a proxy, never wait for a human.
     headless: false, ci: false, browser: 'msedge', proxy: null,
   };
@@ -67,18 +70,29 @@ function parseArgs(argv) {
     else if (a === '--max-delay') args.maxDelay = parseFloat(next());
     else if (a === '--human-timeout-min') args.humanTimeoutMin = parseFloat(next());
     else if (a === '--out') args.out = path.resolve(next());
+    else if (a === '--target') args.target = next();
     else if (a === '--url') args.url = next();
     else if (a === '--file') args.file = next();
     else { console.error(`unknown arg: ${a}`); process.exit(2); }
   }
   if (!Number.isFinite(args.workers) || args.workers < 1) args.workers = 1;
   args.workers = Math.min(16, Math.floor(args.workers));
+  if (!['retail','forever','both'].includes(args.target)) throw Error('Invalid --target');
+  args.out ??= args.target === 'forever' ? FOREVER_OUT : DEFAULT_OUT;
   return args;
 }
 
 function loadUrls(args) {
-  const all = JSON.parse(fs.readFileSync(URLS_FILE, 'utf8'));
-  let urls = all;
+  const retail = args.target === 'forever' ? [] : JSON.parse(fs.readFileSync(URLS_FILE, 'utf8'));
+  const forever = ['both','forever'].includes(args.target) ? JSON.parse(fs.readFileSync(FOREVER_URLS, 'utf8')) : [];
+  // Distribute the smaller catalog across the same worker pool and human check.
+  const urlsByTurn = [];
+  const stride = Math.max(1, Math.ceil(retail.length / Math.max(1, forever.length)));
+  for (let i = 0, j = 0; i < retail.length || j < forever.length; i += stride, j++) {
+    urlsByTurn.push(...retail.slice(i, i + stride));
+    if (j < forever.length) urlsByTurn.push(forever[j]);
+  }
+  let urls = urlsByTurn;
   if (args.spec) urls = urls.filter((u) => u.specID === args.spec);
   if (args.mode) urls = urls.filter((u) => u.mode === args.mode);
   if (args.category) urls = urls.filter((u) => u.category === args.category);
@@ -189,7 +203,7 @@ function challengeGate(shared, wait, report) {
   };
 }
 
-function hasPageData(html, mode, imported = false) {
+function hasPageData(html, mode, imported = false, job) {
   if (!imported && html.length < MIN_SIZE) return false;
   const script = html.match(NEXT_DATA);
   if (!script) return false;
@@ -197,6 +211,10 @@ function hasPageData(html, mode, imported = false) {
     const data = JSON.parse(script[1]);
     if (mode === 'custom') return true;
     const page = data?.props?.pageProps?.page;
+    if (mode === 'forever' && job && (page?.selectedSpec !== job.specID
+        || page.selectedZoneType !== '20-player' || page.selectedEncounter !== 'all-bosses'
+        || page.selectedDifficulty !== 'normal' || !page.seo?.siteName?.includes('Forever')
+        || page.selectedCategory !== (job.category === 'gear' ? 'gear-and-tier-set' : 'consumables-and-enchants'))) return false;
     return Boolean(page?.totalParses && Array.isArray(page.sections) && page.sections.length);
   } catch {
     return false;
@@ -229,7 +247,7 @@ async function loadPage(page, job, onChallenge) {
     }
     // Keep the confirmed tab intact. Other blocked jobs can rejoin the normal retry queue.
     const html = await page.content();
-    if (hasPageData(html, job.mode)) return { status: 'ok', html, finalUrl: page.url() };
+    if (hasPageData(html, job.mode, false, job)) return { status: 'ok', html, finalUrl: page.url() };
     if (/could not be found|not found|\b404\b/i.test(await page.title())) {
       return { status: 'notfound', reason: await page.title() };
     }
@@ -239,7 +257,7 @@ async function loadPage(page, job, onChallenge) {
     if (await isChallenge(page)) {
       if (!(await onChallenge(page, job.mode))) return { status: 'challenge', reason: 'verification stopped' };
       const html = await page.content();
-      if (hasPageData(html, job.mode)) return { status: 'ok', html, finalUrl: page.url() };
+      if (hasPageData(html, job.mode, false, job)) return { status: 'ok', html, finalUrl: page.url() };
     }
     return { status: 'failed', reason: String(err.message).split('\n')[0] };
   }
@@ -314,25 +332,35 @@ async function main(args = parseArgs(process.argv.slice(2)), browser = chromium,
     process.exit(2);
   }
 
-  fs.mkdirSync(args.out, { recursive: true });
-  const manifestFile = path.join(args.out, 'fetch_manifest.json');
-  const manifest = loadManifest(manifestFile);
-
-  console.log(`target: ${urls.length} pages -> ${args.out}`);
+  const stores = new Map();
+  for (const job of urls) {
+    const out = args.target === 'both' && job.mode === 'forever'
+      ? (args.out === DEFAULT_OUT ? FOREVER_OUT : path.join(args.out, 'forever')) : args.out;
+    if (!stores.has(out)) {
+      fs.mkdirSync(out, {recursive:true});
+      const manifestFile = path.join(out, 'fetch_manifest.json');
+      stores.set(out, {out, manifestFile, manifest:loadManifest(manifestFile), count:0});
+    }
+    job.store = stores.get(out);
+    job.store.count++;
+  }
+  for (const store of stores.values()) console.log(`target: ${store.count} pages -> ${store.out}`);
   console.log(`delay: ${args.minDelay}-${args.maxDelay}s, human timeout: ${args.humanTimeoutMin}min`);
   // Cached pages count towards completion but never prove the current browser can fetch.
-  const pending = urls.filter(({file, url, mode}) => {
+  const pending = urls.filter(job => {
+    const {file, url, mode, store:{out, manifest}} = job;
     const entry = manifest.pages[file];
     if (args.force || entry?.url !== url || !entry.fetchedAt || !['ok', 'skipped'].includes(entry.status)) return true;
-    const dest = path.join(args.out, file);
+    const dest = path.join(out, file);
     if (!fs.existsSync(dest)) return true;
     const data = fs.readFileSync(dest);
     return crypto.createHash('sha256').update(data).digest('hex') !== entry.sha256
-      || !hasPageData(data.toString('utf8'), mode, entry.source === 'manual');
+      || !hasPageData(data.toString('utf8'), mode, entry.source === 'manual', job);
   });
   const skipped = urls.length - pending.length;
   console.log('已校验本地页面 ' + skipped + '，待采集 ' + pending.length);
   if (!pending.length) {
+    console.log(`PROGRESS ${skipped}/${skipped} elapsed=0s eta=0s ok=0 skipped=${skipped} failed=0 queued=0 active=0 retry=0 waiting=0`);
     console.log('所有页面已齐，无需打开浏览器。');
     return;
   }
@@ -394,7 +422,8 @@ async function main(args = parseArgs(process.argv.slice(2)), browser = chromium,
         const job = jobs[cursor++];
         counts[queueKey]--;
         const { url, file, specID, mode, category } = job;
-        const dest = path.join(args.out, file);
+        const {out, manifest, manifestFile} = job.store;
+        const dest = path.join(out, file);
         const tag = `[w${index + 1} round ${round}] ${file}`;
         const requestStarted = Date.now();
         counts.active++;
@@ -503,11 +532,11 @@ async function main(args = parseArgs(process.argv.slice(2)), browser = chromium,
 
   const mins = ((Date.now() - t0) / 60000).toFixed(1);
   console.log(`\ndone in ${mins} min: ok=${summary.ok} skipped=${summary.skipped} failed=${summary.failed} notfound=${summary.notfound}`);
-  console.log(`manifest: ${manifestFile}`);
+  for (const store of stores.values()) console.log(`manifest: ${store.manifestFile}`);
   const missing = pending.filter((job) => !confirmed.has(job.file));
   if (missing.length) {
     console.error(`采集未齐：缺 ${missing.length}/${urls.length} 页。已采集的网页会保留。`);
-    for (const { file } of missing) {
+    for (const { file, store:{manifest} } of missing) {
       const saved = manifest.pages[file];
       console.error(`  ${file}${saved?.reason ? ` (${saved.reason})` : ''}`);
     }

@@ -215,6 +215,52 @@ assert(GameTooltip.lines[3][2]==0.25 and GameTooltip.lines[4][2]==0.25,
 --戒指、饰品、主副手均按两格整体匹配；已达标的一格不遮掉另一格仍需替换的装备。
 local originalItem=R.Item
 function R:Item(id) return "Item "..id,ringLink(id),id end
+do
+    local old13,old14,combos=data.gearSlots[13],data.gearSlots[14],data.combinations
+    local ranking={rankedItems={300,301,302},top3={
+        {itemID=300,usage=.5,throughput=555424},
+        {itemID=301,usage=.3,throughput=499690},
+        {itemID=302,usage=.2},
+    }}
+    data.gearSlots[13],data.gearSlots[14]=ranking,{top3={ranking.top3[2],ranking.top3[3]}}
+    data.combinations={trinkets={{items={300,301},usage=.25}}}
+    local formatNumber=BreakUpLargeNumbers
+    BreakUpLargeNumbers=function(value) return value==555424 and "555,424" or "499,690" end
+    for _,slot in ipairs({13,14}) do
+        local row={slot=slot,choices=data.gearSlots[slot].top3,equippedID=301}
+        for _,metric in ipairs({"DPS","HPS"}) do
+            ranking.trinketMetric=metric
+            GameTooltip.lines={}
+            R:GearTooltip(row,{link=ringLink(301)})
+            local lines=GameTooltip.lines
+            assert(lines[4][1]:find(metric.." 555,424",1,true))
+            assert(lines[5][1]:find(metric.." 499,690",1,true) and lines[5][2]==0.25)
+            assert(lines[6][1]:find(metric.." —",1,true))
+            for i=4,7 do assert(not lines[i][1]:find("%",1,true)) end
+        end
+        ranking.trinketMetric=nil
+        GameTooltip.lines={}
+        R:GearTooltip(row)
+        assert(GameTooltip.lines[3][1]:find("50.0%",1,true) and GameTooltip.lines[6][1]:find("25.0%",1,true),
+            "tank and legacy trinkets keep individual and combination usage")
+    end
+    for _,slot in ipairs({16,17}) do
+        local saved=data.gearSlots[slot]
+        data.gearSlots[slot]=ranking
+        for _,metric in ipairs({"DPS","HPS"}) do
+            ranking.weaponMetric=metric
+            GameTooltip.lines={}
+            R:GearTooltip({slot=slot,choices=ranking.top3,equippedID=301})
+            assert(GameTooltip.lines[3][1]:find(metric.." 555,424",1,true))
+            assert(GameTooltip.lines[4][1]:find(metric.." 499,690",1,true))
+            assert(GameTooltip.lines[5][1]:find(metric.." —",1,true))
+            for i=3,5 do assert(not GameTooltip.lines[i][1]:find("%",1,true)) end
+        end
+        data.gearSlots[slot]=saved
+    end
+    BreakUpLargeNumbers=formatNumber
+    data.gearSlots[13],data.gearSlots[14],data.combinations=old13,old14,combos
+end
 for _,pair in ipairs({{11,12},{13,14},{16,17}}) do
     local first,second=pair[1],pair[2]
     local a,b=300+first,300+second
@@ -536,6 +582,35 @@ assert(R.sidebarDirty and sidebarRefreshes==1,"Specialization refresh is deferre
 combat=false
 coreEvents.scripts.OnEvent(coreEvents,"PLAYER_REGEN_ENABLED")
 assert(not R.sidebarDirty and sidebarRefreshes==2,"Deferred sidebar refresh runs after combat")
+tick()
+assert(R.panel:IsShown() and #tasks==0 and not R.dirty and not R.pending)
+combat=true
+coreEvents.scripts.OnEvent(coreEvents,"PLAYER_REGEN_DISABLED")
+combat=false
+coreEvents.scripts.OnEvent(coreEvents,"PLAYER_REGEN_ENABLED")
+assert(#tasks==0 and not R.pending and not R.dirty,
+    "a clean combat exit leaves the unchanged panel untouched")
+combat=true
+coreEvents.scripts.OnEvent(coreEvents,"COMBAT_RATING_UPDATE")
+assert(R.dirty and #tasks==0,"combat rating updates only mark the panel dirty")
+combat=false
+coreEvents.scripts.OnEvent(coreEvents,"PLAYER_REGEN_ENABLED")
+assert(R.dirty and R.pending and #tasks==1,"a dirty panel schedules one refresh on combat exit")
+tick()
+assert(not R.pending and not R.dirty)
+coreEvents.scripts.OnEvent(coreEvents,"COMBAT_RATING_UPDATE")
+assert(R.pending and R.refreshAreas and #tasks==1)
+combat=true
+coreEvents.scripts.OnEvent(coreEvents,"PLAYER_REGEN_DISABLED")
+assert(not R.pending and not R.refreshAreas and R.dirty,
+    "an interrupted pending refresh stays dirty across combat")
+tick()
+assert(#tasks==0 and not R.pending and R.dirty)
+combat=false
+coreEvents.scripts.OnEvent(coreEvents,"PLAYER_REGEN_ENABLED")
+assert(R.dirty and R.pending and #tasks==1,"the preserved dirty state schedules one refresh")
+tick()
+assert(not R.pending and not R.dirty and #tasks==0)
 ShowInspectItemListFrame=nil
 R.panel.gear[1].scripts.OnClick(R.panel.gear[1]);assert(inserted==1)
 local before=created
@@ -631,7 +706,7 @@ end
 if skin then assert(skinnedButtons>=3,"recommendation buttons missed EllesmereUI bridge") end
 print("PASS "..locale.." "..(skin and "EllesmereUI" or "native").."; "..created.." frames, bounded allocations")
 
--- Cache a verified projection mismatch, but retry incomplete tooltip and stats reads.
+-- Cache verified projection mismatches. Jewelry only needs readable static stats.
 if locale=="enUS" and not skin then
     assert(loadfile("GearItemCache.lua"))("QFXGearBrief",ns)
     assert(loadfile("RecommendationUpgradeData.lua"))("QFXGearBrief",ns)
@@ -685,9 +760,16 @@ if locale=="enUS" and not skin then
     for id=123,124 do
         ready = false
         local item = assert(Items.Get("item:"..id..":0:0:0:0:0:0:0:90:64::16:0:"))
-        assert(Items.Ratings(item) == nil, "incomplete reads have no rating")
+        local priorScans=scans
+        local first=Items.Ratings(item)
+        assert(scans==priorScans, "necklaces must not wait for a tooltip")
+        if id==123 then
+            assert(first and first.crit==10, "readable necklace stats are sufficient")
+        else
+            assert(not first, "missing necklace stats cannot be scored")
+        end
         ready = true
-        local ratings = assert(Items.Ratings(item), "retry after tooltip or stats become available")
+        local ratings = assert(Items.Ratings(item), "retry after necklace stats become available")
         local beforeScans, beforeStats = scans, statsCalls
         assert(ratings.crit == 10 and Items.Ratings(item) == ratings)
         assert(scans == beforeScans and statsCalls == beforeStats, "recovered ratings stay cached")
@@ -715,4 +797,60 @@ do
         "a missing character table migrates once before creating itself")
     QFXGearBriefCharacterDB = nil
     ns.MigrateLegacyDatabases = realMigrate
+end
+
+-- Upgrade-arrow display defers invalidation during combat and refreshes
+-- without clearing cached verdicts on a clean combat exit.
+do
+    ns.DisplayStyles = ns.DisplayStyles or {
+        ArrowValue = function(key)
+            return key == "UpgradeArrowSize" and 12 or key == "UpgradeArrowLevel" and 2 or "TOPLEFT"
+        end,
+    }
+    ns.BagSlots = ns.BagSlots or {}
+    ns.BagSlots.IsPlayerBag = ns.BagSlots.IsPlayerBag or function() return true end
+    ns.BagSlots.Register = ns.BagSlots.Register or function() end
+    ns.BagSlots.Refresh = ns.BagSlots.Refresh or function() end
+    ns.upgradeCatalyst = {currencyID=123}
+    assert(loadfile("RecommendationUpgradeDisplay.lua"))("QFXGearBrief", ns)
+    local invalidations, clearFlags, displayRequests = 0, {}, 0
+    R.InvalidateGearUpgrades = function(self, clear)
+        invalidations = invalidations + 1
+        clearFlags[#clearFlags + 1] = clear
+    end
+    R.RequestGearUpgradeDisplay = function() displayRequests = displayRequests + 1 end
+    combat = false
+    R:GearUpgradeOnEvent("PLAYER_REGEN_ENABLED")
+    assert(invalidations == 0 and displayRequests == 1,
+        "clean combat exit restores arrows without invalidating cached verdicts")
+    combat = true
+    R:GearUpgradeOnEvent("PLAYER_REGEN_DISABLED")
+    R:GearUpgradeOnEvent("PLAYER_EQUIPMENT_CHANGED", 1)
+    R:GearUpgradeOnEvent("TRAIT_CONFIG_UPDATED", 1)
+    R:GearUpgradeOnEvent("PLAYER_TALENT_UPDATE")
+    R:GearUpgradeOnEvent("PLAYER_SPECIALIZATION_CHANGED", "target")
+    R:GearUpgradeOnEvent("CURRENCY_DISPLAY_UPDATE", 999)
+    assert(invalidations == 0 and displayRequests == 1,
+        "combat change events and unmatched currency wait for combat exit")
+    R:GearUpgradeOnEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
+    R:GearUpgradeOnEvent("CURRENCY_DISPLAY_UPDATE", 123)
+    R:GearUpgradeOnEvent("ITEM_CONVERSION_DATA_READY")
+    combat = false
+    R:GearUpgradeOnEvent("PLAYER_REGEN_ENABLED")
+    assert(invalidations == 1 and clearFlags[1] == nil,
+        "deferred combat invalidation runs once on combat exit")
+    invalidations, clearFlags = 0, {}
+    combat = true
+    R:GearUpgradeOnEvent("PLAYER_REGEN_DISABLED")
+    R:GearUpgradeOnEvent("PLAYER_EQUIPMENT_CHANGED", 1)
+    R:GearUpgradeOnEvent("PLAYER_LEVEL_UP", 80)
+    assert(invalidations == 0, "level-up reset is deferred during combat")
+    combat = false
+    R:GearUpgradeOnEvent("PLAYER_REGEN_ENABLED")
+    assert(invalidations == 1 and clearFlags[1] == true,
+        "deferred clearItems is remembered until combat exit")
+    invalidations, clearFlags = 0, {}
+    R:GearUpgradeOnEvent("PLAYER_REGEN_ENABLED")
+    assert(invalidations == 0 and displayRequests == 2,
+        "a clean regen only requests arrow display again")
 end

@@ -352,7 +352,7 @@ QFX GearBrief 是非官方独立插件，默认适配暴雪原生界面；安装
 ### 参考证据（本地文件）
 
 - TOC 的标题、简介与版本：[QFXGearBrief.toc](../QFXGearBrief.toc#L1-L12)
-- CurseForge 当前长文案备份：[cf_description_new.md](cf_backup/cf_description_new.md)
+- CurseForge 当前长文案备份：本地 `docs/cf_backup/cf_description_new.md`（不随仓库发布）
 - 设置页旧显示名：[Options.lua](../Options.lua#L273-L280)
 - 背包标签旧显示名与插件 ID：[RecommendationUpgradeDisplay.lua](../RecommendationUpgradeDisplay.lua#L8-L12)
 - 推荐面板按钮与打开方式：[RecommendationPanel.lua](../RecommendationPanel.lua#L780-L797)

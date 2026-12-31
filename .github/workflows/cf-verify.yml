@@ -28,7 +28,7 @@ jobs:
             echo "::error::The CF_API_TOKEN secret is not configured."
             exit 1
           fi
-      - name: Build installable ZIP
+      - name: Build installable ZIPs
         run: python tools/package_recommendations.py
       - name: Dry-run CurseForge upload
         env:
@@ -39,6 +39,6 @@ jobs:
           version="$(sed -n 's/^## Version: *v\{0,1\}//p' QFXGearBrief.toc | head -n 1 | tr -d '\r')"
           python tools/upload_curseforge.py \
             --project-id 1735274 \
-            --zip 'dist/QFXGearBrief_*.zip' \
+            --zip "dist/QFXGearBrief_${version}.zip" \
             --tag "v$version" \
             --dry-run

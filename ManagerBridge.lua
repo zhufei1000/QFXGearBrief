@@ -129,6 +129,7 @@ function ns.GetSettingsDefinition(context)
 
     local tabs = {}
     local function tab(key, title, master, build)
+        if ns.Forever and (key == "slots" or key == "progress" or key == "gems") then return end
         tabs[#tabs+1] = {key = key, title = title, master = master, build = build}
     end
     tab("quick", Text("General", "常用", "常用"), nil, function(page)
@@ -142,11 +143,13 @@ function ns.GetSettingsDefinition(context)
         local s = section(page, "Default icon style", "图标通用样式", "圖示通用樣式")
         dropdown(s, "ItemLevelAnchorPoint", GetAnchorOptions(), nil, level)
         dropdown(s, "ItemLevelFontSize", sizes, nil, level)
-        s:Dropdown(L.ShowColoredItemLevelString or "ShowColoredItemLevelString", function()
-            return Get("ShowColoredItemLevelString") and "QUALITY" or "TRACK"
-        end, function(value) Set("ShowColoredItemLevelString", value == "QUALITY") end,
-            {{value="QUALITY", text=L.ColorByQuality}, {value="TRACK", text=L.ColorByTrack}},
-            nil, nil, {getEnabled=level.getEnabled, note=L.ItemLevelTrackColorTip})
+        if not ns.Forever then
+            s:Dropdown(L.ShowColoredItemLevelString or "ShowColoredItemLevelString", function()
+                return Get("ShowColoredItemLevelString") and "QUALITY" or "TRACK"
+            end, function(value) Set("ShowColoredItemLevelString", value == "QUALITY") end,
+                {{value="QUALITY", text=L.ColorByQuality}, {value="TRACK", text=L.ColorByTrack}},
+                nil, nil, {getEnabled=level.getEnabled, note=L.ItemLevelTrackColorTip})
+        end
         page:AddSection(s)
 
         s = section(page, "Character and inspect icons", "角色与观察装备栏", "角色與觀察裝備欄")
@@ -168,6 +171,16 @@ function ns.GetSettingsDefinition(context)
         check(s, "CharacterListLevel", L.ListHint, level)
         check(s, "InspectListLevel", L.ListHint, level)
         page:AddSection(s)
+        if ns.Forever then
+            s = section(page, "Bags", "背包", "背包")
+            check(s, "EnableItemLevelBag", nil, level)
+            styleControls(s, "Bag", requires("EnableItemLevel", function() return Get("EnableItemLevelBag") end))
+            s:Check(Text("Bag slot names", "背包部位文字", "背包部位文字"),
+                function() return Get("EnableSlotTextBag") end, function(on) Set("EnableSlotTextBag",on) end)
+            slotStyleControls(s, "Bag", requires("EnableSlotTextBag"))
+            page:AddSection(s)
+            return
+        end
 
         s = section(page, "Bags and banks", "背包与银行", "背包與銀行")
         for _, key in ipairs({"EnableItemLevelBag", "EnableItemLevelBank", "EnableItemLevelGuildBank"}) do
@@ -295,13 +308,15 @@ function ns.GetSettingsDefinition(context)
         local s = section(page, "Character and inspect panels", "角色与观察面板", "角色與觀察面板")
         check(s, "ShowCharacterItemSheet", L.CharacterSheetTip, lists)
         check(s, "ShowInspectItemSheet", nil, lists)
-        check(s, "ShowOwnFrameWhenInspecting", nil, inspected)
-        check(s, "ShowItemStats", L.StatsTip, inspected)
+        if not ns.Forever then
+            check(s, "ShowOwnFrameWhenInspecting", nil, inspected)
+            check(s, "ShowItemStats", L.StatsTip, inspected)
+        end
         page:AddSection(s)
 
         s = section(page, "Contents and appearance", "清单内容与外观", "清單內容與外觀")
         check(s, "ShowInspectItemSetSummary", nil, lists)
-        if GetLocale():sub(1, 2) == "zh" then check(s, "ShowPluginGreenState", nil, lists) end
+        if not ns.Forever and GetLocale():sub(1, 2) == "zh" then check(s, "ShowPluginGreenState", nil, lists) end
         if not (ns.Skin and ns.Skin.IsEnabled()) then check(s, "ShowInspectAngularBorder", nil, lists) end
         check(s, "ShowInspectColoredLabel", L.LabelTip, requires("EnableGearLists", function()
             return GetLocale():sub(1, 2) ~= "zh" or not Get("ShowPluginGreenState")

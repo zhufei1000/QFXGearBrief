@@ -804,6 +804,10 @@ do
     local bagLevel, bankLevel = bagFonts[2], bankFonts[2]
     local bagSlot, bankSlot = bagFonts[1], bankFonts[1]
     assert(bagLevel.text == 501 and bagSlot.text == "Head" and bagLevel.size == 12 and bagSlot.size == 10)
+    ns.PaintGearLevel(bagButton, "Bag", nil)
+    assert(bagLevel.hidden and bagSlot.hidden and not ns.HasGearLevelText(bagButton))
+    ns.PaintGearLevel(bagButton, "Bag", "item:102:0")
+    assert(not bagLevel.hidden and not bagSlot.hidden and #bagFonts==2)
     assert(bagLevel.point == "TOPLEFT" and bagSlot.point == "BOTTOMLEFT")
     assert(bagSlot.flags == nil and bankSlot.flags == nil, "slot names default to no outline")
     assert(bagLevel.flags == "OUTLINE" and bankLevel.flags == "OUTLINE", "item level numbers keep their own outline")

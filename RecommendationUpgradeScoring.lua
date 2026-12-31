@@ -1,11 +1,12 @@
--- One snapshot per equipment/spec generation. Both armor and weapon comparisons
--- use the same normalized weights and tolerance.
+-- One snapshot per equipment, specialization or recommendation mode change.
 local _, ns = ...
 local R = ns.Recommendations
 local C = R.C
 local Scoring = {}
 ns.UpgradeScoring = Scoring
 local ItemString, GetRatings = ns.UpgradeItems.Key, ns.UpgradeItems.Ratings
+local neutralWeights = {crit = 1, haste = 1, mastery = 1, versatility = 1}
+local statPreference = 0.50
 local preferredArmor = {
     MAGE = 1, PRIEST = 1, WARLOCK = 1,
     ROGUE = 2, MONK = 2, DRUID = 2, DEMONHUNTER = 2,
@@ -27,7 +28,7 @@ function Scoring.BuildProfile(generation)
         equipped = equipped, occupied = occupied, specID = specID,
         level = C.Number(UnitLevel("player")), tolerance = R:GetUpgradeTolerance() / 100,
         armorSubclass = C.Safe(classFile) and preferredArmor[classFile] or nil,
-        generation = generation,
+        generation = generation, dynamicWeights = neutralWeights,
     }
     local dualWield = CanDualWield and CanDualWield()
     profile.dualWield = C.Safe(dualWield) and dualWield == true
@@ -37,16 +38,23 @@ function Scoring.BuildProfile(generation)
     local data = specID and R:GetData(specID, R.mode)
     if data then
         profile.gearSlots = data.gearSlots
-        local weights, total = {}, 0
+        local weights, total, peak = {}, 0, 0
         for _, key in ipairs(R.statKeys) do
             local range = data.statRanges and data.statRanges[key]
             local median = range and C.Number(range.median)
             if median and median > 0 then
                 weights[key] = median
                 total = total + median
+                if median > peak then peak = median end
             end
         end
         if total > 0 then
+            -- Ordinary armor and jewelry share the same 1.00–1.50 scale.
+            local dynamic = {}
+            for _, key in ipairs(R.statKeys) do
+                dynamic[key] = 1 + statPreference * ((weights[key] or 0) / peak)
+            end
+            profile.dynamicWeights = dynamic
             for key, weight in pairs(weights) do weights[key] = weight / total end
             profile.weights = weights
         end
@@ -54,20 +62,26 @@ function Scoring.BuildProfile(generation)
     return profile
 end
 
-function Scoring.ImprovesWeightedStats(profile, oldRatings, newRatings, exact, oldOff, newOff)
+function Scoring.ImprovesWeightedStats(weights, tolerance, oldRatings, newRatings, oldOff, newOff)
     if not (oldRatings and newRatings) then return false end
+    -- If any enhancement is unknown, compare the whole layout on base stats.
+    -- Keep the cached enhanced scores intact for subsequent comparisons.
+    if oldRatings.unknown or newRatings.unknown or (oldOff and oldOff.unknown) or (newOff and newOff.unknown) then
+        oldRatings, newRatings = oldRatings.base or oldRatings, newRatings.base or newRatings
+        if oldOff then oldOff = oldOff.base or oldOff end
+        if newOff then newOff = newOff.base or newOff end
+    end
     local oldScore, difference = 0, 0
-    for key, weight in pairs(profile.weights) do
+    for key, weight in pairs(weights) do
         local previous = oldRatings[key] + (oldOff and oldOff[key] or 0)
         local proposed = newRatings[key] + (newOff and newOff[key] or 0)
         oldScore = oldScore + previous * weight
         difference = difference + (proposed - previous) * weight
     end
-    local tolerance = exact and 0 or profile.tolerance
     return difference > oldScore * tolerance + 1e-9
 end
 
-function Scoring.ImprovesItemStats(profile, current, candidate, exact)
-    if not profile.weights then return false end
-    return Scoring.ImprovesWeightedStats(profile, GetRatings(current), GetRatings(candidate), exact)
+function Scoring.ImprovesItemStats(weights, tolerance, current, candidate)
+    if not weights then return false end
+    return Scoring.ImprovesWeightedStats(weights, tolerance, GetRatings(current), GetRatings(candidate))
 end

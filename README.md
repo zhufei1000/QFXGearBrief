@@ -4,7 +4,7 @@
 
 **See your gear. Find your next upgrade.** A World of Warcraft Retail gear assistant for inspecting item level, gems, enchants, upgrades, sets and stats, comparing per-specialization Mythic+ and raid references, and spotting bag upgrades with green arrows. Standalone, with optional EllesmereUI styling and bag overlays.
 
-当前版本 / Current version：`v2.3.66`。正式服接口 / Retail interfaces：`120100`, `120007`, `120105`, `120107`。
+当前版本 / Current version：`v2.3.76`。正式服接口 / Retail interfaces（12.1.7）：`120100`, `120007`, `120105`, `120107`；无限版接口 / Forever interface（1.60.1）：`16001`。
 
 ## 功能概览 / Features
 
@@ -34,19 +34,34 @@
 
 ### 背包提升识别
 
-支持暴雪默认背包、EllesmereUI Bags、Baganator、Bagnon、NDui 和 ElvUI。玩家背包中的提升装备会显示**绿色箭头**，物品提示中会增加“装备提升 / Gear upgrade”。箭头使用独立图层，显示在 QFX 装等和部位文字上方。银行不显示背包提升箭头。
+支持暴雪默认背包、EllesmereUI Bags、Baganator、Bagnon、NDui、ElvUI、ArkInventory 和 BetterBags。玩家背包中的提升装备会显示**绿色箭头**，物品提示中会增加“装备提升 / Gear upgrade”。箭头使用独立图层，显示在 QFX 装等和部位文字上方。银行不显示背包提升箭头。
 
 在「背包 → 提升箭头」中可为账号统一设置位置、高度（12–32，默认 22）和高于 QFX 文字的层数（1–5，默认 1）。自动位置沿用各背包原有布局，Baganator 跟随宿主角标。也可手动选择九个位置之一。
 
 - 在“装等”和“部位文字”页分别调整“背包”开关。两项都关闭时仍可显示提升箭头。
-- Baganator 需要在图标角落设置中启用 QFX GearBrief 角标。NDui、ElvUI 和 Baganator 自带的装等显示由各自的设置控制。如果看到两组数字，可关闭其中一套背包装等。
+- Baganator 需要在图标角落设置中启用 QFX GearBrief 角标。NDui、ElvUI、Baganator、ArkInventory 和 BetterBags 自带的装等显示由各自的设置控制。如果看到两组数字，可关闭其中一套背包装等。ArkInventory 只适配当前角色的背包窗口，离线角色与银行窗口不会误标；BetterBags 只适配玩家背包容器，非玩家容器和免费格会被清空。
+
+鼠标提示中的“装备提升”只附带触发绿箭头的原因。普通护甲跨轨道时显示“装等更优”，即使新装备当前装等更低。同轨道按副属性评分胜出时显示“属性更优”。武器和饰品按 DPS 或 HPS 胜出时分别显示“伤害更优”或“治疗更优”。仅能确认榜单顺序时显示“排名更高”。
 
 判断会结合：
 
 - 当前专精、已装备组合和所选的大秘境或团本参考；
 - 在可读取时，物品在当前升级轨道上可达到的最高装等，以及可用时的制造品质；
-- 当前专精随包附带的暴击、急速、精通、全能参考副属性分布；
+- 戒指和项链按动态副属性评分判断提升，两枚戒指分别判断可否替换；
+- 普通非套装护甲和武器跨轨道时优先高轨道。同轨道普通护甲按动态副属性评分比较，套装沿用原有规则；
 - 可装备部位与类型、武器组合、套装阈值和唯一装备限制。
+
+**戒指和项链**在同轨道、跨轨道、只有一件有轨道或两件都无轨道时，均按动态副属性评分比较。有升级轨道不再自动优先。TOP 和 BIS 排名仅供展示，不参与提升判断。
+
+满品质制造戒指和项链按实际装等加 3 匹配对应的轨道上限。强化制造项链中，325 对应英雄 328，337 特例加 4 对应神话 341。折算仅用于认档，评分使用实际属性。非满品质制造品沿用纹章和装等区间判断。
+
+**武器和饰品**按当前专精及玩法分别排名。输出和坦克的武器看 DPS，治疗的武器看 HPS。饰品只有坦克按使用率排名。提示中显示对应指标，DPS 和 HPS 是佩戴者的实战表现，无法直接换算为单件装备的提升幅度。
+
+主手和副手单独排名。同轨道更换同类武器时按对应榜单比较，双手武器与主副手组合互换时仍按完整组合判断。饰品跨轨道也沿用饰品排名。同分时保留原榜单顺序，缺少实战数值的条目排在有数据的条目之后。
+
+**动态副属性评分用于戒指、项链和同轨道普通护甲。** 按当前专精和玩法读取随包的 Archon 参考值，每项权重 = 1.00 + 0.50 × 该项参考值 ÷ 四项中的最高参考值。将暴击、急速、精通、全能的点数分别乘以对应权重后相加。最高需求属性每点计 1.50 分，缺少参考值的属性每点计 1.00 分。完全没有参考数据时直接比较副属性总点数。
+
+普通掉落按可验证的轨道上限属性比较，制造品和无轨道装备按实际属性比较。带特效的戒指和项链也参与评分，只计常驻副属性，不估算触发收益。属性不可读时跳过比较。
 
 `threshold N`（`N` 为 0–100）只控制 **加权副属性比较的容差**；参考排名、物品等级、升级轨道、套装与唯一装备等检查按各自规则判断。提升标记是辅助判断工具，不是 DPS 模拟，也不保证战利品收益。
 
@@ -59,12 +74,14 @@
 
 ## 安装 / Installation
 
-1. 从 [Releases](https://github.com/zhufei1000/QFXGearBrief/releases) 下载 `QFXGearBrief_<version>.zip`（当前版本对应 `QFXGearBrief_2.3.66.zip`）。
+1. 从 [Releases](https://github.com/zhufei1000/QFXGearBrief/releases) 下载正式服版 `QFXGearBrief_<version>.zip`（当前版本对应 `QFXGearBrief_2.3.76.zip`）。
 2. 将压缩包中的 `QFXGearBrief` 文件夹解压到 `World of Warcraft/_retail_/Interface/AddOns/`。
 3. 如果之前安装过旧名称版本，请先移除旧的 `InspectForEllesmereUI` 文件夹，避免新旧两份插件同时加载；角色存档中的旧 SavedVariables 会保留用于迁移。
 4. 重新启动游戏，或在已有客户端中先退出到角色选择界面再重新进入；游戏内可输入 `/reload` 重载界面。
 
-下载包含运行所需的库、语言、纹理、内置推荐数据库 `GearData` 与 [LICENSE](LICENSE)。EllesmereUI、EllesmereUI 背包、Baganator、Bagnon、NDui、ElvUI 与 QFX 插件管理中心均为可选搭配，不是安装依赖。
+**无限版（Forever）**：下载 `QFXGearBrief_Forever_<version>.zip`（当前版本对应 `QFXGearBrief_Forever_2.3.76.zip`），安装到 `World of Warcraft/_forever_/Interface/AddOns/QFXGearBrief`（即把压缩包中的 `QFXGearBrief` 文件夹解压到 `_forever_/Interface/AddOns/`）。无限版与正式服版使用相同版本号（`v2.3.76`，TOC 接口 `16001`，游戏类型 `camelot`），压缩包根目录同样为 `QFXGearBrief/`，根目录 TOC 来自 `Forever/QFXGearBrief.toc`，只加载该 TOC 声明的模块；其 Notes 标注的功能范围为人物装备与观察清单、装等、耐久和附魔。正式服版仍安装到 `_retail_/Interface/AddOns/`，两个安装包请勿混用。
+
+两个安装包都包含运行所需的库、语言、纹理与 [LICENSE](LICENSE)；正式服版另含内置推荐数据库 `GearData`。EllesmereUI、EllesmereUI 背包、Baganator、Bagnon、NDui、ElvUI、ArkInventory、BetterBags 与 QFX 插件管理中心均为可选搭配，不是安装依赖。
 
 ### 命令与设置
 
@@ -102,16 +119,17 @@
 ```sh
 python -m pip install -r tests/requirements.txt
 python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
+python -m unittest tests/test_trinket_ranking.py
 python tools/package_recommendations.py
-python tools/verify_packages.py dist/QFXGearBrief_2.3.66.zip
+python tools/verify_packages.py dist/QFXGearBrief_2.3.76.zip dist/QFXGearBrief_Forever_2.3.76.zip
 ```
 
 - [模块维护指南](docs/ARCHITECTURE.md) 列出了图标、观察清单、提升判断和推荐面板的修改入口与测试。
-- `BagSlotAdapters.lua` 负责 NDui、ElvUI 与 Bagnon 的按钮识别和刷新。新接入的背包应复用 `GearLevels.lua` 的文字绘制和 `RecommendationUpgradeDisplay.lua` 的箭头与刷新逻辑，提升判定由 `RecommendationUpgrades.lua` 统一处理。按钮复用和层级测试见 `tests/upgrade_runtime.lua`。
+- `BagSlotAdapters.lua` 负责 NDui、ElvUI、Bagnon、ArkInventory 与 BetterBags 的按钮识别和刷新。新接入的背包应复用 `GearLevels.lua` 的文字绘制和 `RecommendationUpgradeDisplay.lua` 的箭头与刷新逻辑，提升判定由 `RecommendationUpgrades.lua` 统一处理。按钮复用和层级测试见 `tests/upgrade_runtime.lua`。
 - `run_recommendation_tests.py` 使用 Lua 5.1 运行时检查全部 Lua 文件语法，并运行旧存档迁移、真实推荐数据、11 种客户端语言、原生/EllesmereUI 样式、背包提升、属性目标与并列显示、设置入口等回归。测试使用模拟客户端 API，不能替代真实客户端检查。
-- `tools/package_recommendations.py` 从 `QFXGearBrief.toc` 读取版本，生成 `dist/QFXGearBrief_<version>.zip`。压缩包根目录为 `QFXGearBrief/`，只包含运行用 Lua/TOC、`libs/`、`locales/`、`texture/`、`GearData/` 与 `LICENSE`；测试、文档、备份和本地数据工具不进入安装包。
-- `tools/verify_packages.py` 校验压缩包只有一个 `QFXGearBrief` 根、根目录 TOC、TOC/XML 引用闭合，并检查发布包不含 Markdown、JSON、Python、备份或日志等文件。
-- 具体打包口径可加 `--tag v2.3.66`：`python tools/package_recommendations.py --tag v2.3.66`，标签必须与 TOC 版本一致。
+- `tools/package_recommendations.py` 读取 `QFXGearBrief.toc` 版本并校验 `Forever/QFXGearBrief.toc` 版本一致，按 TOC/XML 依赖闭合构建 `dist/QFXGearBrief_<version>.zip`（正式服）与 `dist/QFXGearBrief_Forever_<version>.zip`（无限版），只纳入被加载 Lua 引用的 `texture/` 资源与 `LICENSE`。两个压缩包根目录均为 `QFXGearBrief/`；无限版包内的 `QFXGearBrief/QFXGearBrief.toc` 取自 `Forever/QFXGearBrief.toc`，不会包含第二个 TOC。测试、文档、备份和本地数据工具不进入安装包。
+- `tools/verify_packages.py` 校验压缩包只有一个 `QFXGearBrief` 根、根目录 TOC、TOC/XML 引用闭合，并检查发布包不含 Markdown、JSON、Python、PYC、备份、日志、TXT、ZIP、TMP、HAR 等文件。
+- 具体打包口径可加 `--tag v2.3.76`：`python tools/package_recommendations.py --tag v2.3.76`，标签必须与 TOC 版本一致。
 
 ### 本地离线数据工具与数据包
 
@@ -137,31 +155,31 @@ python -X utf8 tools/local_data/build_data.py --version 1.0.0
 
 ## 自动检查与发布 / Checks and Releases
 
-- 推送到 `main` 或创建 Pull Request 时，`Check addon` 工作流会安装 `tests/requirements.txt`、运行推荐与界面回归、打包并验证 ZIP。
-- 推送 `v*` 标签，或在 Actions 中手动运行 `Release addon` 并指定已有标签，会触发发布流程：校验标签与 `QFXGearBrief.toc` 版本一致 → 运行测试 → 构建并验证 `dist/QFXGearBrief_<version>.zip` → 生成 `dist/SHA256SUMS.txt` → 创建/更新 GitHub Release（标题 `QFX GearBrief <tag>`）。已正式发布的 Release 不会被重复覆盖。
+- 推送到 `main` 或创建 Pull Request 时，`Check addon` 工作流会安装 `tests/requirements.txt`、运行推荐与界面回归及 `tests/test_trinket_ranking.py`、打包并验证正式服与无限版 ZIP。
+- 推送 `v*` 标签，或在 Actions 中手动运行 `Release addon` 并指定已有标签，会触发发布流程：校验标签与 `QFXGearBrief.toc` 版本一致 → 运行测试 → 构建并验证 `dist/QFXGearBrief_<version>.zip` 与 `dist/QFXGearBrief_Forever_<version>.zip` → 生成包含两个 ZIP 的 `dist/SHA256SUMS.txt` → 创建/更新 GitHub Release（标题 `QFX GearBrief <tag>`）。已正式发布的 Release 不会被重复覆盖。CurseForge 上传仍只使用正式服版 `QFXGearBrief_<version>.zip`。
 ### 维护者本地检查
 
 自动采集器与离线工具共用构建检查。普通采集、打包和客户端同步保持 TOC 版本。仅在明确选择正式发布时递增版本。维护机的 GUI 和发布助手保存在本地，不随插件分发。
 
 - 使用现有采集页面检查完整性并比对数据，运行 `python -X utf8 tools/local_archon/ci_build.py --check-only`。该命令会刷新中间产物，保留项目中的 `GearData/`。
-- 在维护机运行 `python -X utf8 tools/local_archon/release_local.py --check`，核对仓库、主分支和暂存区，在临时目录测试待发布文件并校验 ZIP。此操作不提交、不打标签、不推送。
+- 在维护机运行 `python -X utf8 tools/local_archon/release_local.py --check`，核对仓库、主分支和暂存区，在临时目录测试待发布文件并校验正式服与无限版 ZIP。此操作不提交、不打标签、不推送。
 - 正式发布时，采集器检查 `origin` 是否指向 [QFXGearBrief](https://github.com/zhufei1000/QFXGearBrief)，要求本地与远端 `main` 一致、暂存区为空且目标标签不存在。校验成功后同时推送主分支和新标签，并核对 Actions、Release 附件与 CurseForge 上传步骤。
-- 如果推送后报告失败，先查看 [发布记录](https://github.com/zhufei1000/QFXGearBrief/actions/workflows/release.yml)。对已推送的标签重跑原任务，避免重复升版本。工作流会下载已发布的 ZIP 并核对 SHA256，然后复用该附件上传至 CurseForge。
+- 如果推送后报告失败，先查看 [发布记录](https://github.com/zhufei1000/QFXGearBrief/actions/workflows/release.yml)。对已推送的标签重跑原任务，避免重复升版本。工作流会下载已发布的正式服与无限版 ZIP、核对 SHA256，并仅将正式服 ZIP 上传至 CurseForge。
 
 ### CurseForge 自动上传（可选）
 
 1. 在 CurseForge 账号的 [API Tokens](https://legacy.curseforge.com/account/api-tokens) 页面生成上传 Token。
 2. 在 GitHub 仓库 Settings → Secrets and variables → Actions 添加 secret `CF_API_TOKEN`。
-3. 配置后，发布流程会把 GitHub Release 说明作为 Markdown changelog，将同版本 ZIP 上传到 CurseForge 项目 `1735274`，游戏版本从 TOC 的 `## Interface` 行解析。未配置 Token 时自动跳过上传；同文件已存在时跳过，重跑不会重复上传。
-4. 可手动运行 [Verify CurseForge upload](https://github.com/zhufei1000/QFXGearBrief/actions/workflows/cf-verify.yml) 做 dry-run：验证 Token、TOC 版本对应 ZIP、游戏版本匹配与重复文件状态，不上传文件。
+3. 配置后，发布流程会把 GitHub Release 说明作为 Markdown changelog，将同版本正式服 ZIP 上传到 CurseForge 项目 `1735274`，游戏版本从 TOC 的 `## Interface` 行解析。未配置 Token 时自动跳过上传；同文件已存在时跳过，重跑不会重复上传。
+4. 可手动运行 [Verify CurseForge upload](https://github.com/zhufei1000/QFXGearBrief/actions/workflows/cf-verify.yml) 做 dry-run：验证 Token、TOC 版本对应的正式服 ZIP、游戏版本匹配与重复文件状态，不上传文件。
 
 本地也可先做 dry-run（未设置 `CF_API_TOKEN` 时跳过在线版本查询，只打印待上传元数据）：
 
 ```sh
-python tools/upload_curseforge.py --project-id 1735274 --zip dist/QFXGearBrief_2.3.66.zip --tag v2.3.66 --dry-run
+python tools/upload_curseforge.py --project-id 1735274 --zip dist/QFXGearBrief_2.3.76.zip --tag v2.3.76 --dry-run
 ```
 
-CurseForge 项目标题、简介、详情和品牌素材见 [CurseForge 文案目录](docs/cf_backup/README.md) 与 [品牌素材目录](docs/media/qfx-gearbrief/)。项目现使用新标题与简介，英文版加中文版的合并详情、5 张新图库图与最终版图标；分类为 `Addons` 类，主分类 `Tooltip`、附加分类 `Bags & Inventory`，已移除 `Unit Frames` 与 `Miscellaneous`。新项目地址为 [QFX GearBrief](https://www.curseforge.com/wow/addons/qfx-gearbrief)，旧地址会重定向至此。
+CurseForge 项目标题、简介与详情文案保存在维护者本地、不随仓库发布的 `docs/cf_backup/` 目录；公开品牌素材见 [品牌素材目录](docs/media/qfx-gearbrief/)。项目现使用新标题与简介，英文版加中文版的合并详情、5 张新图库图与最终版图标；分类为 `Addons` 类，主分类 `Tooltip`、附加分类 `Bags & Inventory`，已移除 `Unit Frames` 与 `Miscellaneous`。新项目地址为 [QFX GearBrief](https://www.curseforge.com/wow/addons/qfx-gearbrief)，旧地址会重定向至此。
 
 ## 署名与许可 / Attribution and License
 

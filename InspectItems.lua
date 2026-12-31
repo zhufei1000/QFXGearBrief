@@ -3,7 +3,7 @@ local _, ns = ...
 local GetItemUpgradeInfoAPI = C_Item.GetItemUpgradeInfo
 local GetItemInfoAPI = C_Item.GetItemInfo
 local GetItemSetInfoAPI = C_Item.GetItemSetInfo
-local GetLootJournalItemSetItemsAPI = C_LootJournal.GetItemSetItems
+local GetLootJournalItemSetItemsAPI = C_LootJournal and C_LootJournal.GetItemSetItems
 local GetItemQualityColorAPI = C_Item and C_Item.GetItemQualityColor or GetItemQualityColor
 local L = ns.L or {}
 local Readable = ns.Readable
@@ -37,9 +37,11 @@ slots_wotlk[#slots_wotlk + 1] = {index = 4, name = SHIRTSLOT}
 slots_wotlk[#slots_wotlk + 1] = {index = 19, name = TABARDSLOT}
 
 local slots = slots_retail
-if WOW_PROJECT_ID == WOW_PROJECT_WRATH_CLASSIC then
+if ns.Forever then
+    if ns.HasRangedSlot then slots = slots_classic end
+elseif WOW_PROJECT_WRATH_CLASSIC and WOW_PROJECT_ID == WOW_PROJECT_WRATH_CLASSIC then
     slots = slots_wotlk
-elseif WOW_PROJECT_ID == WOW_PROJECT_CLASSIC then
+elseif WOW_PROJECT_CLASSIC and WOW_PROJECT_ID == WOW_PROJECT_CLASSIC then
     slots = slots_classic
 end
 
@@ -74,6 +76,7 @@ local function FormatUpgradePrefix(text, link, color)
 end
 
 local function BuildInspectItemText(link, name, quality)
+    if ns.Forever then return Readable(link) or name or "", true, QualityStyle(quality) end
     if (issecretvalue and issecretvalue(link)) or not link then return name or "", false, QualityStyle(quality) end
 
     local crafting = C_TradeSkillUI
@@ -151,16 +154,22 @@ local function GetItemSetMaxPieces(setID, equippedCount)
     end
 
     local invTypes, invTypeCount = {}, 0
+    local itemIDs, itemIDCount = {}, 0
     for _, item in ipairs(items) do
         local invType = item and item.invType
+        local itemID = item and Readable(item.itemID)
+        if type(itemID) == "number" and itemID > 0 and not itemIDs[itemID] then
+            itemIDs[itemID] = true
+            itemIDCount = itemIDCount + 1
+        end
         if (invType and not invTypes[invType]) then
             invTypes[invType] = true
             invTypeCount = invTypeCount + 1
         end
     end
-
-    if invTypeCount > 0 then setPieceCounts[setID] = invTypeCount end
-    return max(maxPieces, invTypeCount)
+    local total = invTypeCount > 0 and invTypeCount or itemIDCount
+    if total > 0 then setPieceCounts[setID] = total end
+    return max(maxPieces, total)
 end
 
 local function GetUnitItemSetSummary(slotCache)

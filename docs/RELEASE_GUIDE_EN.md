@@ -1,6 +1,6 @@
 # QFX GearBrief — English Release and CurseForge Guide
 
-Working release reference for the **QFX GearBrief** brand migration, version **v2.3.66**. Ready-to-paste listing copy lives in [docs/cf_backup/README.md](cf_backup/README.md); the full rename and rollback record is in [docs/REBRAND_QFX_GEARBRIEF.md](REBRAND_QFX_GEARBRIEF.md).
+Working release reference for the **QFX GearBrief** brand migration, version **v2.3.76**. Ready-to-paste listing copy is kept in the maintainer's local, ignored `docs/cf_backup/` directory (not part of the published repository); the full rename and rollback record is in [docs/REBRAND_QFX_GEARBRIEF.md](REBRAND_QFX_GEARBRIEF.md).
 
 ## Project fields
 
@@ -10,17 +10,17 @@ Working release reference for the **QFX GearBrief** brand migration, version **v
 | CurseForge title | QFX GearBrief – Gear Inspector, BiS & Upgrade Finder |
 | CurseForge project ID | `1735274` (existing project; keep it for the update stream) |
 | Existing listing | https://www.curseforge.com/wow/addons/qfx-gearbrief — renamed slug; legacy `/wow/addons/inspect-for-ellesmereui` redirects here |
-| Game / edition | World of Warcraft, Retail only |
-| Current addon version | v2.3.66 (reference-data refresh; outside-icon layout and 22 px arrow defaults) |
-| Addon folder / TOC | `QFXGearBrief` / `QFXGearBrief.toc` |
-| Installable ZIP | `dist/QFXGearBrief_2.3.66.zip` → `QFXGearBrief_<version>.zip` |
-| Release tag / GitHub Release title | `v2.3.66` / `QFX GearBrief v2.3.66` |
+| Game / edition | World of Warcraft, Retail (CurseForge upload); Forever / 无限版 build published on GitHub Releases only |
+| Current addon version | v2.3.76 (Retail and Forever TOCs share the same version) |
+| Addon folder / TOC | `QFXGearBrief` / `QFXGearBrief.toc` (the Forever package's root TOC content comes from `Forever/QFXGearBrief.toc`) |
+| Installable ZIPs | `dist/QFXGearBrief_2.3.76.zip` → `QFXGearBrief_<version>.zip` (Retail); `dist/QFXGearBrief_Forever_2.3.76.zip` → `QFXGearBrief_Forever_<version>.zip` (Forever) |
+| Release tag / GitHub Release title | `v2.3.76` / `QFX GearBrief v2.3.76` |
 | Declared SavedVariables | `QFXGearBriefDB`, `InspectForEllesmereUIDB` |
 | Declared per-character SavedVariables | `QFXGearBriefCharacterDB`, `InspectForEllesmereUICharacterDB` |
 | License | MIT, as declared in the bundled [LICENSE](../LICENSE) |
 | Required external addons | None |
 | Optional integrations | EllesmereUI styling and bags, Baganator / Bagnon / NDui / ElvUI bag overlays, QFX Addon Manager |
-| TOC interfaces | `120100`, `120007`, `120105`, `120107` |
+| TOC interfaces | Retail 12.1.7: `120100`, `120007`, `120105`, `120107`; Forever 1.60.1: `16001` (game type `camelot`) |
 | Source | https://github.com/zhufei1000/QFXGearBrief |
 | Issues | https://github.com/zhufei1000/QFXGearBrief/issues |
 | Downloads | https://github.com/zhufei1000/QFXGearBrief/releases |
@@ -36,19 +36,19 @@ The GitHub repository name stays unchanged for link stability. Game-version entr
 
 ### Short summary
 
-The canonical 247-character English summary is [docs/cf_backup/summary.txt](cf_backup/summary.txt). The Chinese summary is [docs/cf_backup/summary_zh.txt](cf_backup/summary_zh.txt).
+The canonical English and Chinese short summaries (`summary.txt`, `summary_zh.txt`) are kept in the maintainer's local, ignored `docs/cf_backup/` directory and are not linked from the published repository.
 
 ### Project description
 
-Use the copy files rather than an old saved description:
+Use the local copy files in the maintainer's ignored `docs/cf_backup/` directory rather than an old saved description (these files are not part of the published repository):
 
-- [title.txt](cf_backup/title.txt) — CurseForge project title.
-- [summary.txt](cf_backup/summary.txt) / [summary_zh.txt](cf_backup/summary_zh.txt) — English / Chinese short summaries.
-- [listing_qfx_gearbrief_en.md](cf_backup/listing_qfx_gearbrief_en.md) — complete English long description.
-- [listing_qfx_gearbrief_zh.md](cf_backup/listing_qfx_gearbrief_zh.md) — complete Chinese long description.
-- [listing_qfx_gearbrief_combined.md](cf_backup/listing_qfx_gearbrief_combined.md) — single-page paste for CurseForge: the complete English version first, a horizontal divider, then the complete Chinese version with heading levels lowered for a clear hierarchy.
-- [cf_changelog_2365.md](cf_backup/cf_changelog_2365.md) — changelog text for the v2.3.66 file, including v2.3.63–v2.3.65 entries.
-- [cf_listing_fields.md](cf_backup/cf_listing_fields.md) — field-by-field mapping, gallery captions, categories, links and the pre-publish checklist.
+- `title.txt` — CurseForge project title.
+- `summary.txt` / `summary_zh.txt` — English / Chinese short summaries.
+- `listing_qfx_gearbrief_en.md` — complete English long description.
+- `listing_qfx_gearbrief_zh.md` — complete Chinese long description.
+- `listing_qfx_gearbrief_combined.md` — single-page paste for CurseForge: the complete English version first, a horizontal divider, then the complete Chinese version with heading levels lowered for a clear hierarchy.
+- `cf_changelog_2365.md` — local CurseForge changelog draft; refresh it for the current v2.3.76 release before uploading.
+- `cf_listing_fields.md` — field-by-field mapping, gallery captions, categories, links and the pre-publish checklist.
 
 The older `cf_description_*`, `cf_summary_*` and `cf_changelog_2359.md` files in that directory are historical pre-rename snapshots. Do not paste them into the updated listing.
 
@@ -77,15 +77,16 @@ Run from the repository root:
 ```sh
 python -m pip install -r tests/requirements.txt
 python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
-python tools/package_recommendations.py --tag v2.3.66
-python tools/verify_packages.py dist/QFXGearBrief_2.3.66.zip
+python -m unittest tests/test_trinket_ranking.py
+python tools/package_recommendations.py --tag v2.3.76
+python tools/verify_packages.py dist/QFXGearBrief_2.3.76.zip dist/QFXGearBrief_Forever_2.3.76.zip
 ```
 
-Confirm that the package verifier reports one `QFXGearBrief` addon root, TOC/XML closure and a clean payload. Inspect the archive listing and confirm:
+Confirm that the package verifier reports one `QFXGearBrief` addon root, TOC/XML closure and a clean payload for both the Retail and Forever ZIPs. Inspect the archive listings and confirm:
 
-- top-level folder is `QFXGearBrief/` with `QFXGearBrief.toc`;
-- TOC title is `QFX GearBrief`, version is `v2.3.66`, and both new and legacy SavedVariables are declared;
-- `Compatibility.lua`, `GearData/`, `locales/`, `libs/`, `texture/` and `LICENSE` are included; tests, docs, tools, backups and changelogs are absent;
+- top-level folder is `QFXGearBrief/` with `QFXGearBrief.toc`; in the Forever ZIP the root TOC is the content of `Forever/QFXGearBrief.toc`, Forever modules live under `QFXGearBrief/Forever/`, shared modules stay at `QFXGearBrief/`, and there is no second `.toc`;
+- TOC title is `QFX GearBrief`, version is `v2.3.76`, and both new and legacy SavedVariables are declared;
+- the Retail ZIP includes `Compatibility.lua`, `GearData/`, `locales/`, `libs/`, `texture/` and `LICENSE`; the Forever ZIP includes the shared `libs/`, `locales/`, `texture/`, shared root modules, `Forever/` modules and `LICENSE` referenced by its TOC; tests, docs, tools, backups and changelogs are absent;
 - `GearData/core.lua` has `internalTest=false`; do not describe the dataset as simulated, real-time or officially verified.
 
 Automated tests use mocked client APIs. Before a stable public release, complete a real-client installation check:
@@ -104,18 +105,18 @@ Maintainer note on data provenance: the generator now writes `internalTest=false
 
 Use the new brand assets under [docs/media/qfx-gearbrief/](media/qfx-gearbrief/) for the project icon and gallery. The icon should remain recognizable at small listing sizes; do not keep an old UI text crop as the avatar.
 
-The delivered gallery has five 1600×900 images; their order, titles and wording rules are listed in [docs/cf_backup/cf_listing_fields.md](cf_backup/cf_listing_fields.md) (section 2, 图库顺序与说明). Cover, bag and recommendation panels are generated illustrations and must not be captioned as game screenshots; the inspection frame embeds one labeled legacy screenshot.
+The delivered gallery has five 1600×900 images; their order, titles and wording rules are kept in the maintainer's local `docs/cf_backup/cf_listing_fields.md` (section 2, 图库顺序与说明; not published in the repository). Cover, bag and recommendation panels are generated illustrations and must not be captioned as game screenshots; the inspection frame embeds one labeled legacy screenshot.
 
 Use descriptive filenames, consistent typography and readable text. If real gameplay screenshots are placed in promotional compositions, label them as illustrative and do not alter gameplay evidence to imply a guarantee.
 
 ## Update the existing CurseForge project
 
-1. Confirm the package, test results and real-client smoke check. If the same `v2.3.66` tag or published GitHub Release already exists, do not move or overwrite it; the release workflow preserves already-published assets. Any formal public re-release needs an explicit maintainer version/tag decision.
+1. Confirm the package, test results and real-client smoke check. If the same `v2.3.76` tag or published GitHub Release already exists, do not move or overwrite it; the release workflow preserves already-published assets. Any formal public re-release needs an explicit maintainer version/tag decision.
 2. Copy the title from `title.txt`, the summary from `summary.txt`, and the description from `listing_qfx_gearbrief_combined.md` into the existing project `1735274`; use `summary_zh.txt` or the separate Chinese description where the platform exposes a localized field.
 3. Replace the project icon and gallery with the QFX GearBrief media. Update categories as listed above. Paste `cf_changelog_2365.md` into the file changelog where the entry is still only a “Full Changelog” link. Check the public description for stale `Inspect for EllesmereUI` installation paths, old commands presented as the only options, or outdated claims.
-4. Upload `QFXGearBrief_2.3.66.zip` to the existing project, select tested Retail game versions, paste the changelog from `cf_changelog_2365.md` and choose the appropriate release type. EllesmereUI is optional; no external data addon is required for the bundled database.
+4. Upload the Retail `QFXGearBrief_2.3.76.zip` (not the Forever ZIP) to the existing project, select tested Retail game versions, paste the changelog from `cf_changelog_2365.md` and choose the appropriate release type. EllesmereUI is optional; no external data addon is required for the bundled database.
 5. Review moderation feedback if any, then confirm the approved file is public.
-6. Download the ZIP from the public listing and verify: `QFXGearBrief/QFXGearBrief.toc`, title `QFX GearBrief`, version `v2.3.66`, new SavedVariables, and a clean installation smoke test. Confirm that existing installations can update through project `1735274`.
+6. Download the Retail ZIP from the public listing and verify: `QFXGearBrief/QFXGearBrief.toc`, title `QFX GearBrief`, version `v2.3.76`, new SavedVariables, and a clean installation smoke test. Confirm that existing installations can update through project `1735274`. The Forever ZIP `QFXGearBrief_Forever_2.3.76.zip` is published on GitHub Releases only.
 7. Check the listing URL and search results after saving; search positions are not guaranteed. Update external links if the slug changes.
 
 ### Optional WoWInterface listing
@@ -126,7 +127,7 @@ Reuse the brand name, summary, description, screenshots, changelog and ZIP. Ackn
 
 These notes record the brand migration as it shipped in v2.3.63; adjust dates or version only when an actual public release is approved.
 
-- Renamed the addon to **QFX GearBrief**; the addon folder and TOC are now `QFXGearBrief`, and release assets follow `QFXGearBrief_<version>.zip`.
+- Renamed the addon to **QFX GearBrief**; the addon folder and TOC are now `QFXGearBrief`, and release assets include `QFXGearBrief_<version>.zip` (Retail) and `QFXGearBrief_Forever_<version>.zip` (Forever).
 - Added `QFXGearBriefDB` and `QFXGearBriefCharacterDB`, with one-way copying of missing values from the legacy SavedVariables. Existing new values win, and legacy tables remain untouched migration sources.
 - Added `/gearbrief` and `/qfxgearbrief`; `/ifeui`, `/inspectforellesmereui` and the legacy manager API remain compatible.
 - Updated the bag overlay label to QFX GearBrief and the manager bridge to prefer `QFXGearBrief` with a legacy fallback.
@@ -146,6 +147,6 @@ git tag "${VERSION}"
 git push origin "${VERSION}"
 ```
 
-The `Release addon` workflow checks the tag against the TOC, runs Lua and recommendation tests, builds `QFXGearBrief_<version>.zip`, verifies the archive, generates `dist/SHA256SUMS.txt`, and publishes a GitHub Release with title `QFX GearBrief <tag>`. The package script also accepts `--tag` to enforce the match.
+The `Release addon` workflow checks the tag against the TOC, runs Lua and recommendation tests, builds `QFXGearBrief_<version>.zip` (Retail) and `QFXGearBrief_Forever_<version>.zip` (Forever), verifies both archives, generates `dist/SHA256SUMS.txt` covering both ZIPs, and publishes a GitHub Release with title `QFX GearBrief <tag>`. The package script also accepts `--tag` to enforce the match and rejects a Retail/Forever TOC version mismatch.
 
-To enable CurseForge uploads, create an upload token on the [CurseForge API Tokens](https://legacy.curseforge.com/account/api-tokens) page and add it as `CF_API_TOKEN` under the repository's Actions secrets. With the secret configured, the workflow uploads the same ZIP to project `1735274` using the GitHub release notes as Markdown changelog and game versions derived from the TOC `## Interface` line. Without the secret, upload steps are skipped and only GitHub is published. Existing CurseForge files are skipped, and already-published GitHub Releases keep their assets. WoWInterface and other platforms remain manual steps; refresh the CurseForge description, icon, gallery, categories, supported versions and changelog separately from uploading a file.
+To enable CurseForge uploads, create an upload token on the [CurseForge API Tokens](https://legacy.curseforge.com/account/api-tokens) page and add it as `CF_API_TOKEN` under the repository's Actions secrets. With the secret configured, the workflow uploads the Retail ZIP to project `1735274` using the GitHub release notes as Markdown changelog and game versions derived from the TOC `## Interface` line. Without the secret, upload steps are skipped and only GitHub is published. Existing CurseForge files are skipped, and already-published GitHub Releases keep their assets. WoWInterface and other platforms remain manual steps; refresh the CurseForge description, icon, gallery, categories, supported versions and changelog separately from uploading a file.

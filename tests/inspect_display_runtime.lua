@@ -180,6 +180,10 @@ end}
 QFXGearBriefDB={ShowGemAndEnchant=true, ShowUpgradeInfo=true, ShowPluginGreenState=greenState,
     EnableGems=true, EnableEnchants=true, CharacterListGems=true, CharacterListEnchants=true,
     InspectListGems=true, InspectListEnchants=true}
+if TEST_FOREVER then
+    return assert(loadfile("tests/forever_runtime.lua"))(ns, methods, inventory, itemLink, enchantNames, idOf,
+        function(value) combat = value end)
+end
 assert(loadfile("libs/LibStub.lua"))()
 assert(loadfile("libs/LibEvent.lua"))()
 assert(loadfile("libs/LibSchedule.lua"))()
@@ -220,6 +224,8 @@ assert(loadfile("GearIcons.lua"))("QFXGearBrief",ns)
 assert(loadfile("GearIconLayout.lua"))("QFXGearBrief",ns)
 assert(loadfile("GearLevels.lua"))("QFXGearBrief",ns)
 assert(loadfile("InspectItems.lua"))("QFXGearBrief",ns)
+assert(WOW_PROJECT_ID and WOW_PROJECT_ID == WOW_PROJECT_MAINLINE and #ns.InspectItems.Slots == 16)
+assert(not ns.Forever and not ns.FixedSettings)
 assert(loadfile("InspectUnit.lua"))("QFXGearBrief",ns)
 assert(loadfile("InspectUnitGemAndEnchant.lua"))("QFXGearBrief",ns)
 local greenStatReads, testGreenStats = 0, nil
@@ -812,6 +818,46 @@ assert(character:IsShown())
 combat=false
 event:event("PLAYER_REGEN_ENABLED")
 assert(not character:IsShown())
+-- Several sidebar keys queued during combat coalesce into one repaint pass.
+ns.SetSetting("ShowCharacterItemSheet", true)
+assert(character:IsShown())
+local originalShowInspect = ShowInspectItemListFrame
+local repaintCalls, targetRepaints = 0, 0
+ShowInspectItemListFrame = function(unit, parent, ...)
+    repaintCalls = repaintCalls + 1
+    if unit == "target" then targetRepaints = targetRepaints + 1 end
+    return originalShowInspect(unit, parent, ...)
+end
+combat=true
+ns.SetSetting("ShowCharacterItemSheet", false)
+ns.SetSetting("ShowUpgradeInfo", false)
+ns.SetSetting("EnableGems", false)
+ns.SetSetting("EnableItemLevel", false)
+ns.SetSetting("ShowInspectColoredLabel", false)
+assert(repaintCalls == 0 and character:IsShown(), "combat setting changes wait for the next repaint")
+combat=false
+event:event("PLAYER_REGEN_ENABLED")
+assert(repaintCalls == 1 and targetRepaints == 1,
+    "all sidebar changes queued in combat coalesce into one inspect repaint pass")
+assert(not character:IsShown())
+ShowInspectItemListFrame = originalShowInspect
+ns.SetSetting("ShowCharacterItemSheet", true)
+ns.SetSetting("ShowUpgradeInfo", true)
+ns.SetSetting("EnableGems", true)
+ns.SetSetting("EnableItemLevel", true)
+ns.SetSetting("ShowInspectColoredLabel", true)
+assert(character:IsShown())
+-- Retail artifacts still share the higher weapon level.
+local oldRead = itemInfo.GetUnitItemInfo
+function itemInfo:GetUnitItemInfo(unit,slot)
+    if slot == 16 then return 0,51,"Main",itemLink(102),6 end
+    if slot == 17 then return 0,37,"Off",itemLink(101),4 end
+    return 0,0
+end
+inventory.player[16], inventory.player[17] = itemLink(102), itemLink(101)
+local weapons = ShowInspectItemListFrame("player",CreateFrame("Frame"),51,51)
+assert(weapons.item15.levelString.text=="51" and weapons.item16.levelString.text=="51")
+itemInfo.GetUnitItemInfo = oldRead
 local secretValue={}
 function issecretvalue(value) return rawequal(value,secretValue) end
 UnitName=function() return secretValue end

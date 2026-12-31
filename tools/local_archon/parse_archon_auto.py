@@ -221,6 +221,13 @@ def parse_embellishments(md_table: dict) -> list[dict]:
     return rows
 
 
+def parse_throughput(value) -> int | None:
+    text = re.sub(r"<[^>]*>", "", str(value or "")).strip()
+    if re.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+)", text):
+        return int(text.replace(",", "")) or None
+    return None
+
+
 def parse_gear_page(page: dict) -> dict:
     result: dict = {"gearTables": {}}
     section = find_section(page, "BuildsGearTablesSection")
@@ -237,6 +244,9 @@ def parse_gear_page(page: dict) -> dict:
         for row in table.get("data", []) or []:
             item = parse_gear_markdown(row.get("item", "")) or {}
             item["popularity"] = parse_pct(row.get("popularity"))
+            if label in ("Main-Hand", "Off-Hand", "Trinket"):
+                item["dps"] = parse_throughput(row.get("dps"))
+                item["hps"] = parse_throughput(row.get("hps"))
             max_key = re.sub(r"<[^>]+>", "", row.get("maxKey", "") or "").strip()
             item["maxKey"] = max_key or None
             if item.get("itemID"):

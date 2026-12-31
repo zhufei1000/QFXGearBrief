@@ -43,7 +43,7 @@ local function ItemID(link)
 end
 
 function ns.PaperDollSocketInfo(link)
-    if not LibItemGem.GetItemGemInfo then return end
+    if ns.Forever or not LibItemGem.GetItemGemInfo then return end
     local _, gems, _, pending = LibItemGem:GetItemGemInfo(link)
     local waiting = pending and {} or nil
     if waiting and ItemID(link) then waiting[ItemID(link)] = true end
@@ -124,7 +124,7 @@ local function enchantRanking(gearSlots, slot)
     return best, list
 end
 
-local function ShowEnchant(row, anchor, text, link, recommendation, list)
+local function ShowEnchant(row, anchor, text, link, recommendation, list, foreverKind)
     local recommendations = ns.Recommendations
     local display = row.enchantFrame
     if (not display) then
@@ -134,6 +134,7 @@ local function ShowEnchant(row, anchor, text, link, recommendation, list)
         display.tex:SetAllPoints(display)
         display.tex:SetAtlas("PetJournal-FavoritesIcon")
         display:SetScript("OnEnter", function(self)
+            if ns.ForeverEnchantTooltip then ns.ForeverEnchantTooltip(self); return end
             local r = ns.Recommendations
             if (r and self.enchant) then r:EnchantTooltip(self); return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -148,7 +149,9 @@ local function ShowEnchant(row, anchor, text, link, recommendation, list)
     display.currentEnchantID = recommendations and recommendations.C.EnchantID(link)
     display.enchant, display.enchantList = recommendation, list
     display.enchantState = recommendations and recommendations:EnchantState(display.enchant, display.currentEnchantID) or "unknown"
-    if (recommendations) then
+    if ns.UpdateForeverEnchantStar then
+        ns.UpdateForeverEnchantStar(display, row, row:GetParent(), foreverKind)
+    elseif (recommendations) then
         display.tex:SetVertexColor(recommendations:EnchantColor(display.enchantState))
     else
         display.tex:SetVertexColor(1, 0.85, 0.2)
@@ -195,6 +198,7 @@ local function HideIcons(frame)
         if (row.enchantFrame) then
             row.enchantFrame.itemLink = nil
             row.enchantFrame.currentEnchantText = nil
+            row.enchantFrame.foreverKind, row.enchantFrame.currentChoice, row.enchantFrame.currentEnchantID = nil, nil, nil
             row.enchantFrame.enchant, row.enchantFrame.enchantList, row.enchantFrame.enchantState = nil, nil, nil
             row.enchantFrame:Hide()
         end
@@ -226,7 +230,7 @@ local function RefreshGems(frame, settled, readLiveLinks)
     local db = QFXGearBriefDB
     if not db then return false end
     local own = frame.unit == "player"
-    local gems = db.EnableGems and db[own and "CharacterListGems" or "InspectListGems"]
+    local gems = not ns.Forever and db.EnableGems and db[own and "CharacterListGems" or "InspectListGems"]
     local enchants = db.EnableEnchants and db[own and "CharacterListEnchants" or "InspectListEnchants"]
     if not gems and not enchants then
         frame.gemWaitItems, frame.enchantWaitTooltips = nil, nil
@@ -241,7 +245,7 @@ local function RefreshGems(frame, settled, readLiveLinks)
         local slot = frame.slotCache[row.index]
         local link = slot and slot.link
         --重試和載入事件讀取新連結，避免丟失延遲同步的插槽。
-        if readLiveLinks then link = GetInventoryItemLink(frame.unit, row.index) end
+        if readLiveLinks and not ns.Forever then link = GetInventoryItemLink(frame.unit, row.index) end
         link = ns.Readable(link)
         if type(link) == "string" then
             local equipmentID = ItemID(link)
@@ -290,8 +294,10 @@ local function RefreshGems(frame, settled, readLiveLinks)
             local iconWidth = count > 0 and (4 + count * 16 + (count - 1) * 2) or 0
             local gearSlots = enchants and frame.recommendationData and frame.recommendationData.gearSlots
             local recommendation, list = enchantRanking(gearSlots, row.index)
-            if enchants and (enchant or recommendation) then
-                iconWidth = iconWidth + ShowEnchant(row, anchor, enchant, link, recommendation, list)
+            local foreverKind = enchants and ns.ForeverEnchantSlot and ns.ForeverEnchantSlot(row.index, link)
+            local missing = foreverKind and ns.ForeverEnchantEffect(link)==0
+            if enchants and (enchant or recommendation or missing) then
+                iconWidth = iconWidth + ShowEnchant(row, anchor, enchant, link, recommendation, list, foreverKind)
             end
             width = math.max(width, row.width + iconWidth + 36)
             pending = pending or enchantLoading
@@ -361,17 +367,19 @@ LibEvent:attachEvent("GET_ITEM_INFO_RECEIVED, ITEM_DATA_LOAD_RESULT", function(_
         if (frame.gemWaitItems and frame.gemWaitItems[itemID]) then QueueRefresh(frame) end
     end
 end)
-LibEvent:attachEvent("UNIT_INVENTORY_CHANGED", function(_, unit)
-    for frame in pairs(panels) do
-        if (frame.unit == unit) then QueueRefresh(frame) end
-    end
-end)
+if not ns.Forever then
+    LibEvent:attachEvent("UNIT_INVENTORY_CHANGED", function(_, unit)
+        for frame in pairs(panels) do
+            if (frame.unit == unit) then QueueRefresh(frame) end
+        end
+    end)
+end
 LibEvent:attachEvent("TOOLTIP_DATA_UPDATE", function(_, tooltipID)
     if (issecretvalue and issecretvalue(tooltipID)) then return end
     for frame in pairs(panels) do
         if (frame.enchantWaitTooltips and frame.enchantWaitTooltips[tooltipID]) then QueueRefresh(frame) end
     end
 end)
-LibEvent:attachEvent("SOCKET_INFO_UPDATE, PLAYER_REGEN_ENABLED", function()
+LibEvent:attachEvent(ns.Forever and "PLAYER_REGEN_ENABLED" or "SOCKET_INFO_UPDATE, PLAYER_REGEN_ENABLED", function()
     for frame in pairs(panels) do QueueRefresh(frame) end
 end)

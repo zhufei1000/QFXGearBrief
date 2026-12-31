@@ -41,6 +41,7 @@ function ns.StyleLevel(text, parent, characterSlot, hasEnchant, hasRank, locatio
     local outside = characterSlot and enabled("PaperDoll") and db.PaperDollItemLevelOutsideString and characterSlot or nil
     -- An explicit character-panel position can place the outside level independently.
     -- "DEFAULT" keeps the original outward layout alongside progress and enchants.
+    if ns.Forever and characterSlot and characterSlot >= 16 then outside = nil end
     local directOutside = outside and points[db.PaperDollLevelPoint] and db.PaperDollLevelPoint or nil
     local progressAnchored = characterSlot and styleAnchor("Progress", nil, "AUTO") ~= "AUTO"
     local style = styles[text]
@@ -217,7 +218,20 @@ function Details.Enchant(state, level, slot)
         waitingTooltips[state] = state.tooltipID
         return name
     end
-    if type(name) == "string" and name ~= "" then return enchantCaption(name) end
+    if type(name) == "string" and name ~= "" then
+        if ns.Forever and state.index >= 16 and state.index <= 18 then
+            -- Keep the original name on the slot for the hover tooltip.
+            name = name:match("^.-－%s*(.+)$") or name:match("^.-：%s*(.+)$") or name
+        end
+        return enchantCaption(name)
+    end
+    if ns.Forever then
+        if ns.ForeverEnchantEffect and ns.ForeverEnchantEffect(state.link)==0
+            and ns.ForeverEnchantSlot(state.index, state.link) then
+            return ns.L.PaperDollNoEnchant, true
+        end
+        return
+    end
     local enchantID = state.link:match("item:%d+:([^:|]*)")
     if enchantID and not enchantID:find("[^0]") and canEnchant(slot, level) then
         return ns.L.PaperDollNoEnchant, true
@@ -291,7 +305,7 @@ end
 
 local function socketInfo(state)
     waitingSockets[state] = nil
-    if not QFXGearBriefDB.EnableGems or not QFXGearBriefDB.PaperDollSockets or not ns.PaperDollSocketInfo then return end
+    if ns.Forever or not QFXGearBriefDB.EnableGems or not QFXGearBriefDB.PaperDollSockets or not ns.PaperDollSocketInfo then return end
     local ok, gems, pending = pcall(ns.PaperDollSocketInfo, state.link)
     if not ok or not gems then return end
     if pending then
@@ -340,11 +354,28 @@ local function enchantTextLine(state, value, size, y)
         line = state.parent:CreateFontString(nil, "OVERLAY", nil, 7)
         state.enchantLine = line
     end
+    local weapon = ns.Forever and state.characterSlot >= 16 and state.characterSlot <= 18
+    if weapon then size = 12 end
     line:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
     line:ClearAllPoints()
     line:SetText(value)
     line:SetWordWrap(false)
     line:SetWidth(0)
+    if weapon then
+        -- Alternating rows let each label span two slot widths. Keep short
+        -- labels at their natural width so their hover targets stay compact.
+        local width = read(state.parent:GetWidth())
+        local limit = type(width) == "number" and width > 0 and math.min(76, width * 2) or 76
+        if line:GetStringWidth() > limit then line:SetWidth(limit) end
+        line:SetJustifyH("CENTER")
+        if state.characterSlot == 17 then
+            line:SetPoint("BOTTOM", state.parent, "TOP", 0, 3)
+        else
+            line:SetPoint("TOP", state.parent, "BOTTOM", 0, -3)
+        end
+        line:Show()
+        return line
+    end
     local right = extendsRight(state.characterSlot)
     line:SetJustifyH(right and "LEFT" or "RIGHT")
     line:SetPoint(right and "LEFT" or "RIGHT", state.parent, right and "RIGHT" or "LEFT", right and 8 or -8, y)
@@ -397,7 +428,7 @@ function Details.Draw(state, track, hue, enchant, missing, atlas)
     placeEnchantQuality(state, line, atlas)
     if line and not missing then
         local id = tonumber(state.link:match("item:%d+:(%d+)"))
-        local item = enchantItems[id]
+        local item = not ns.Forever and enchantItems[id]
         local link = item and ("item:" .. item) or state.link
         local description = state.enchantLink == state.link and state.enchantName or enchant
         local caption = not item and description or nil

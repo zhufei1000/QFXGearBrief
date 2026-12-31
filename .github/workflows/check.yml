@@ -29,9 +29,12 @@ jobs:
           python-version: '3.12'
       - name: Install test dependency
         run: python -m pip install -r tests/requirements.txt
-      - name: Test Lua and recommendation data
-        run: python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
-      - name: Build and verify installable ZIP
+      - name: Test Lua, recommendation data and trinket rankings
+        run: |
+          python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
+          python -m unittest tests/test_trinket_ranking.py
+      - name: Build and verify installable ZIPs
         run: |
           python tools/package_recommendations.py
-          python tools/verify_packages.py dist/*.zip
+          version="$(sed -n 's/^## Version: *v\{0,1\}//p' QFXGearBrief.toc | head -n 1 | tr -d '\r')"
+          python tools/verify_packages.py "dist/QFXGearBrief_${version}.zip" "dist/QFXGearBrief_Forever_${version}.zip"

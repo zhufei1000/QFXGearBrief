@@ -117,7 +117,7 @@ GitHub 仓库：`zhufei1000/InspectForEllesmereUI`（仓库名保持不变，避
 
 ## 5. 文案与产品口径
 
-CurseForge 可直接粘贴的新文案位于 [docs/cf_backup/README.md](cf_backup/README.md)：
+CurseForge 可直接粘贴的新文案位于维护者本地的 `docs/cf_backup/` 目录（该目录由 `.gitignore` 排除，不随仓库发布）：
 
 - `title.txt`：CurseForge 标题，52 字符（含连接号）。
 - `summary.txt` / `summary_zh.txt`：英文 228 字符简介 / 中文简介。
@@ -182,7 +182,7 @@ CurseForge 可直接粘贴的新文案位于 [docs/cf_backup/README.md](cf_backu
    ```
 
 3. **完成真实客户端检查**：本地游戏已备份旧目录并安装 `QFXGearBrief`（仅运行文件，77 文件；`WTF` 未改），仍需启动游戏按第 6 节清单验证并记录结果，确认旧 SavedVariables 可用于迁移与回滚。正式发布前不要把测试、文档、工具或凭据复制到 `AddOns`。
-4. **更新 CurseForge 展示（已完成元数据更新）**：现有项目 `1735274` 已保存新标题、228 字符简介与 [docs/cf_backup/listing_qfx_gearbrief_combined.md](cf_backup/listing_qfx_gearbrief_combined.md) 合并详情；已上传 [docs/media/qfx-gearbrief/](media/qfx-gearbrief/) 的最终图标与 5 张图库图；项目分类为 `Tooltip` 主分类、`Bags & Inventory` 附加分类，slug 为 `qfx-gearbrief`，旧 URL 重定向。新构建 ZIP 尚未上传，待正式发版步骤处理。
+4. **更新 CurseForge 展示（已完成元数据更新）**：现有项目 `1735274` 已保存新标题、228 字符简介与本地 `docs/cf_backup/listing_qfx_gearbrief_combined.md` 合并详情；已上传 [docs/media/qfx-gearbrief/](media/qfx-gearbrief/) 的最终图标与 5 张图库图；项目分类为 `Tooltip` 主分类、`Bags & Inventory` 附加分类，slug 为 `qfx-gearbrief`，旧 URL 重定向。新构建 ZIP 尚未上传，待正式发版步骤处理。
 5. **正式发版（仅在明确批准后）**：注意现有 `v2.3.62` 可能已经有已发布的 GitHub Release/tag；已发布 Release 的资产受工作流保护，不应移动或强推旧标签。若决定复用同版本，需要先确认 GitHub/CurseForge 的发布策略；若按正式发版递增版本，则同步更新 TOC 版本与日期后再提交并创建对应标签。发布流程会校验标签与 TOC 一致、运行测试、打包校验、生成 `SHA256SUMS.txt`、发布 GitHub Release，并在配置 `CF_API_TOKEN` 时上传 CurseForge；同文件已存在或未配置 Token 时自动跳过相应上传。
 6. **发布后核验**：从 CurseForge 公共页与 GitHub Release 下载实际 ZIP，核对根目录、TOC、版本、文件清单与 SHA256；用公开下载包再跑一次安装/升级 smoke check；确认旧项目 `1735274` 更新流、旧命令、存档迁移和可选集成正常；检查新项目页是否仍有旧品牌路径或错误宣传。
 

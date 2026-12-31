@@ -73,8 +73,10 @@ function R:RequestRefresh(area)
 end
 
 function R:StopRefresh()
+    local wasPending = self.pending ~= nil or self.refreshAreas ~= nil
     if self.pending then self.pending:Cancel(); self.pending=nil end
-    self.refreshAreas, self.dirty = nil, nil
+    self.refreshAreas = nil
+    if wasPending then self.dirty = true end
 end
 
 local requests, requestIDs, nextRequest = {}, {}, 1
@@ -131,6 +133,7 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("INSPECT_READY")
 events:RegisterEvent("TRAIT_CONFIG_UPDATED")
 events:RegisterEvent("PLAYER_TALENT_UPDATE")
+events:RegisterEvent("BAG_UPDATE")
 events:RegisterEvent("BAG_UPDATE_DELAYED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -166,7 +169,9 @@ events:SetScript("OnEvent", function(_, event, arg)
         or (event == "PLAYER_REGEN_ENABLED" and R.sidebarDirty) then
         R:RefreshSidebars()
     end
-    if event == "COMBAT_RATING_UPDATE" then
+    if event == "PLAYER_REGEN_ENABLED" then
+        if R.dirty then R:RequestRefresh() end
+    elseif event == "COMBAT_RATING_UPDATE" then
         R:RequestRefresh("stats")
     elseif event == "BAG_UPDATE_DELAYED" then
         R:RequestRefresh("gear")

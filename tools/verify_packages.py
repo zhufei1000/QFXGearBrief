@@ -13,7 +13,8 @@ def verify(path):
     with zipfile.ZipFile(path) as archive:
         names=set(archive.namelist())
         assert len(names)==len(archive.namelist()),"Duplicate archive members"
-        assert not any(x.lower().endswith((".md",".json",".py",".bak",".log")) for x in names)
+        forbidden=(".md",".json",".py",".pyc",".bak",".log",".txt",".zip",".tmp",".har")
+        assert not any(x.lower().endswith(forbidden) for x in names), "Clean payload violation"
         tocs=[x for x in names if x.endswith(".toc")]
         assert {toc.split("/")[0] for toc in tocs}=={ADDON}, f"Expected only the {ADDON} addon root"
         checked=set()
@@ -29,9 +30,11 @@ def verify(path):
         for toc in tocs:
             root=toc.split("/")[0]
             assert toc==root+"/"+root+".toc"
-            for line in archive.read(toc).decode("utf-8-sig").splitlines():
-                if line.strip() and not line.startswith("#"):
-                    visit(posixpath.normpath(posixpath.join(root,line.strip().replace("\\","/"))))
+            for raw in archive.read(toc).decode("utf-8-sig").splitlines():
+                line=raw.strip()
+                if not line or line.startswith("#"):continue
+                line=line.split("[",1)[0].strip()
+                if line:visit(posixpath.normpath(posixpath.join(root,line.replace("\\","/"))))
         unreferenced = sorted(name for name in names - checked if name.lower().endswith((".lua", ".xml")))
         assert not unreferenced, f"Scripts outside TOC/XML load order: {unreferenced}"
         print(f"PASS {path.name}: {len(tocs)} addon roots, {len(names)} files; TOC/XML closure and clean payload")

@@ -158,10 +158,6 @@ function S.Scope(key)
     return scopesByKey[key] or key:match("^EnableItemLevel(.+)$") or key:match("^EnableSlotText(.+)$")
 end
 
-function S.IsDisplaySetting(key)
-    return S.KeyEvent[key] ~= nil or key == "GearDurabilityAnchorPoint"
-end
-
 function S.IsItemLevelSetting(key)
     if type(key) ~= "string" then return false end
     return key:match("^ItemLevelAnchorPoint") ~= nil or key:match("^ItemLevelFontSize") ~= nil

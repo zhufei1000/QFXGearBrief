@@ -1,5 +1,5 @@
 local _, ns = ...
-local R = ns.Recommendations
+local R = ns.ForeverUpgrades or ns.Recommendations
 local C = R.C
 
 local arrows = setmetatable({}, {__mode = "k"})
@@ -11,19 +11,32 @@ local ellesmereBags, baganatorFilterAPI, baganatorWidgetAPI, refreshTimer
 local pluginID = "QFXGearBrief"
 local pluginLabel = "QFX GearBrief"
 local upgradeArrowAtlas = "bags-greenarrow"
+local fallbackArrow = ns.Forever and C_Texture and C_Texture.GetAtlasInfo
+    and not C_Texture.GetAtlasInfo(upgradeArrowAtlas) and "Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Up"
 local styles = ns.DisplayStyles
 local arrowPoint, arrowWidth, arrowHeight, arrowLevel, stylePending
+local pendingInvalidation, pendingClearItems
+local pendingSlots
 
 local Slots = ns.BagSlots
 local IsPlayerBag = Slots.IsPlayerBag
+local painted = setmetatable({}, {__mode="k"})
+local epoch, changedBags, queuedBags, activeBags = 0
+local bagDecisions, storeDecision
 
 local function CreateUpgradeArrow(parent)
     local arrow = parent:CreateTexture(nil, "OVERLAY", nil, 7)
-    arrow:SetAtlas(upgradeArrowAtlas)
     arrow:SetBlendMode("BLEND")
 
     local shadow = parent:CreateTexture(nil, "OVERLAY", nil, 6)
-    shadow:SetAtlas(upgradeArrowAtlas)
+    if fallbackArrow then
+        arrow:SetTexture(fallbackArrow)
+        shadow:SetTexture(fallbackArrow)
+        arrow:SetVertexColor(.1,1,.1)
+    else
+        arrow:SetAtlas(upgradeArrowAtlas)
+        shadow:SetAtlas(upgradeArrowAtlas)
+    end
     shadow:SetPoint("CENTER", arrow, "CENTER", 0, -0.5)
     shadow:SetVertexColor(0, 0, 0, 0.9)
     arrow.shadow = shadow
@@ -86,9 +99,8 @@ local function ShowArrow(arrow, layer, parent, shown)
     arrow.shadow:SetShown(shown)
 end
 
-local function PaintArrow(button, parent, itemLink, bottomRight)
+local function PaintArrow(button, parent, shouldShow, bottomRight)
     local arrow = arrows[button]
-    local shouldShow = itemLink and R:IsGearUpgrade(itemLink) or false
     if shouldShow and not arrow then
         -- Text renders above textures on the same frame, even at OVERLAY 7.
         local layer = CreateFrame("Frame", nil, parent)
@@ -106,10 +118,124 @@ local function PaintArrow(button, parent, itemLink, bottomRight)
     if arrow then ShowArrow(arrow, arrow.layer, parent, shouldShow) end
 end
 
+function Slots.ClearArrow(button)
+    painted[button] = nil
+    PaintArrow(button, button, false)
+end
+
+local function Current(state)
+    return state and state.epoch == epoch and
+        (not state.group or state.revision == R:BagGroupRevision(state.group))
+end
+
+-- All bag buttons and Baganator searches share the same bounded cache.
+-- Share only resolved decisions, keyed by the full link, never by item ID.
+local function BagDecision(link, key)
+    if bagDecisions then
+        local result = bagDecisions[link]
+        if result ~= nil then
+            if result == true or result == false then return result, true end
+            if result.revision == R:BagGroupRevision(result.group) then
+                return result.upgrade, true, result.group, result.revision
+            end
+        end
+    end
+    local upgrade = R:IsGearUpgrade(link)
+    local ready, group, revision = R:BagDisplayState(link, key)
+    if ready then
+        if not bagDecisions then bagDecisions, storeDecision = ns.NewGearItemCache() end
+        storeDecision(link, group and {group=group, revision=revision, upgrade=upgrade} or upgrade)
+    end
+    return upgrade, ready, group, revision
+end
+
+local function SearchBaganator(link)
+    if InCombatLockdown() or not C.Safe(link) or type(link) ~= "string" or link == "" then return false end
+    return (BagDecision(link))
+end
+
+-- Only the changed containers need a link lookup. A weapon partner or the
+-- winner for an empty equipment slot may live in another container.
+function Slots.Wants(button, bag, slot)
+    if not activeBags or activeBags[bag] then return true end
+    local state = painted[button]
+    return not state or state.bag ~= bag or state.slot ~= slot or not Current(state)
+end
+
+function Slots.ReadLink(bag, slot)
+    if activeBags and R.SnapshotBagLink then
+        local cached = R:SnapshotBagLink(bag, slot)
+        if cached ~= nil then return cached end
+    end
+    local ok, link = pcall(C_Container.GetContainerItemLink, bag, slot)
+    if ok and C.Safe(link) then return link end
+end
+
+function Slots.TextCurrent(button, link)
+    local state = painted[button]
+    if not state then return false end
+    if state.epoch == epoch and state.link == link and not InCombatLockdown() then return true end
+    -- A transient empty quality update may clear text before the final host callback.
+    state.epoch = nil
+    return false
+end
+
+local function NonEquipment(link, key)
+    local facts = key and ns.CachedGearFacts and ns.CachedGearFacts(key)
+    if facts then return facts.level == false end
+    if C_Item and C_Item.GetItemInfoInstant then
+        local id, _, _, location = C_Item.GetItemInfoInstant(link)
+        return C.Number(id) and C.Safe(location) and location == ""
+    end
+end
+
+local function PaintBagItem(button, link, bag, slot, parent, corner)
+    if not C.Safe(link) or type(link) ~= "string" or link == "" then link = nil end
+    local target = parent or button
+    local state = painted[button]
+    if InCombatLockdown() then
+        painted[button] = nil
+        if ns.PaintGearLevel then ns.PaintGearLevel(button, "Bag", link, parent) end
+        return false
+    end
+    if not Slots.fullRefresh and state and state.link == link and state.bag == bag and state.slot == slot
+        and state.parent == parent and Current(state) then
+        local arrow = corner and corner.upgradeArrow or arrows[button]
+        if arrow and arrow.lastShown then SyncArrowLevel(corner and corner.arrowLayer or arrow.layer, target) end
+        return state.upgrade
+    end
+    if not state then state = {}; painted[button] = state end
+    if ns.PaintGearLevel then ns.PaintGearLevel(button, "Bag", link, parent) end
+    -- Only the equipment classification is intrinsic to a resolved link.
+    -- A forced pass must still re-evaluate the recommendation.
+    local key, gear
+    if link then
+        if state.link == link and state.key then
+            key, gear = state.key, state.gear
+        else
+            key = link:sub(1,5) == "item:" and link or link:match("|H(item:[^|]+)|h")
+            gear = not NonEquipment(link, key)
+        end
+    end
+    local upgrade, ready, group, revision = false, true
+    if gear then upgrade, ready, group, revision = BagDecision(link, key) end
+    state.link, state.bag, state.slot, state.parent = link, bag, slot, parent
+    state.key, state.gear = ready and key or nil, gear
+    state.epoch, state.group, state.revision, state.upgrade = ready and epoch or nil, group, revision, upgrade
+    if not corner then PaintArrow(button, target, upgrade, parent ~= nil) end
+    return upgrade
+end
+
 -- The native UpdateItems pass has already fetched the complete link. Consume
 -- it once, and re-read the slot on independent refreshes or missed hooks.
 function ns.RecordBagLink(button, link)
-    if hookedBags[button.containerFrame] then
+    local frame = button.containerFrame
+    if hookedBags[frame] then
+        if not Slots.IsVisible(frame) then
+            hookedBags[frame] = "deferred"
+            bagLinks[button] = nil
+            return
+        end
         -- false denotes an empty slot, nil means no snapshot was recorded.
         if link == nil then bagLinks[button] = false
         elseif type(link) == "string" then bagLinks[button] = link
@@ -119,33 +245,63 @@ end
 
 local function PaintNativeBag(frame, independent)
     if (frame.IsForbidden and frame:IsForbidden()) or InCombatLockdown() then return end
-    if not (C_Container and C_Container.GetContainerItemLink and frame.EnumerateValidItems) then return end
-    for _, button in frame:EnumerateValidItems() do
-        if button and not (button.IsForbidden and button:IsForbidden()) then
-            local bag, slot = button:GetBagID(), C.Number(button:GetID())
-            local link
-            if IsPlayerBag(bag) and slot and slot > 0 then
-                if not independent then link = bagLinks[button] end
-                if link == nil then
-                    local ok, value = pcall(C_Container.GetContainerItemLink, bag, slot)
-                    if ok and C.Safe(value) then link = value end
+    if not Slots.IsVisible(frame) then
+        hookedBags[frame] = "deferred"
+        return
+    end
+    -- Ignore any quality snapshots left over from a previous opening.
+    if hookedBags[frame] == "deferred" then
+        independent = true
+        hookedBags[frame] = true
+    end
+    if not (C_Container and C_Container.GetContainerItemLink) then return end
+    if ns.Forever and not frame.EnumerateValidItems then
+        local name, bag = frame:GetName(), C.Number(frame:GetID())
+        if not name or not IsPlayerBag(bag) then return end
+        for index = 1, C_Container.GetContainerNumSlots(bag) do
+            local button = _G[name .. "Item" .. index]
+            if button then
+                local slot = C.Number(button:GetID())
+                if Slots.Wants(button, bag, slot) then
+                    local link = slot and slot > 0 and Slots.ReadLink(bag, slot)
+                    PaintBagItem(button, link, bag, slot)
                 end
             end
+        end
+        return
+    end
+    for _, button in frame:EnumerateValidItems() do
+        if button and not (button.IsForbidden and button:IsForbidden()) then
+            local bag, slot = button.GetBagID and button:GetBagID(), C.Number(button:GetID())
+            if ns.Forever and not button.GetBagID then bag=frame:GetID() end
+            bag = C.Number(bag)
+            if Slots.Wants(button, bag, slot) then
+                local link
+                if IsPlayerBag(bag) and slot and slot > 0 then
+                    if not independent then link = bagLinks[button] end
+                    if link == nil then link = Slots.ReadLink(bag, slot) end
+                end
+                PaintBagItem(button, link, bag, slot)
+            end
             bagLinks[button] = nil
-            if ns.PaintGearLevel then ns.PaintGearLevel(button, "Bag", link) end
-            PaintArrow(button, button, link)
         end
     end
 end
 
+local function NativeBagShown(bag)
+    if ns.Forever or hookedBags[bag] == "deferred" then PaintNativeBag(bag, true) end
+end
+
 local function UpdateNativeBag(bag)
-    if not bag or (bag.IsForbidden and bag:IsForbidden()) or type(bag.UpdateItems) ~= "function"
-        or type(bag.EnumerateValidItems) ~= "function" then return end
+    if not bag or (bag.IsForbidden and bag:IsForbidden()) then return end
+    if not ns.Forever and (type(bag.UpdateItems) ~= "function"
+        or type(bag.EnumerateValidItems) ~= "function") then return end
     if not hookedBags[bag] then
-        hooksecurefunc(bag, "UpdateItems", PaintNativeBag)
+        if type(bag.UpdateItems) == "function" then hooksecurefunc(bag, "UpdateItems", PaintNativeBag) end
+        if bag.HookScript then bag:HookScript("OnShow", NativeBagShown) end
         hookedBags[bag] = true
     end
-    if bag:IsShown() and (not bag.IsVisible or bag:IsVisible()) then PaintNativeBag(bag, true) end
+    PaintNativeBag(bag, true)
 end
 
 local function PaintEllesmereItem(button, data)
@@ -155,8 +311,13 @@ local function PaintEllesmereItem(button, data)
     local link = bag and slot and slot > 0 and C.Safe(data.itemLink) and data.itemLink
     local playerBag = IsPlayerBag(bag)
     local parent = button._textOverlay or button
-    if ns.PaintGearLevel then ns.PaintGearLevel(button, playerBag and "Bag" or "Bank", link, parent) end
-    if not InCombatLockdown() then PaintArrow(button, parent, playerBag and link, true) end
+    if playerBag then
+        PaintBagItem(button, link, bag, slot, parent)
+    else
+        painted[button] = nil
+        if ns.PaintGearLevel then ns.PaintGearLevel(button, "Bank", link, parent) end
+        if not InCombatLockdown() then PaintArrow(button, parent, false, true) end
+    end
 end
 
 local function BaganatorBagLink(details)
@@ -167,17 +328,16 @@ local function BaganatorBagLink(details)
     if not IsPlayerBag(location.bagID) or not slot or slot <= 0 then return end
     local link = details.itemLink
     if not C.Safe(link) or type(link) ~= "string" or link == "" then return end
-    return link
+    return link, location.bagID, slot
 end
 
 local function UpdateBaganatorCorner(corner, details)
     local button = baganatorButtons[corner]
     if not button then return false end
-    local link = BaganatorBagLink(details)
+    local link, bag, slot = BaganatorBagLink(details)
     local overlay = corner.overlay
-    if ns.PaintGearLevel and overlay then ns.PaintGearLevel(button, "Bag", link, overlay) end
+    local arrowShown = PaintBagItem(button, link, bag, slot, overlay, corner)
     local textShown = ns.HasGearLevelText and ns.HasGearLevelText(button) or false
-    local arrowShown = (link and R:IsGearUpgrade(link) and true) or false
     ShowArrow(corner.upgradeArrow, corner.arrowLayer, overlay, arrowShown)
     return textShown or arrowShown
 end
@@ -208,12 +368,10 @@ local function RegisterBagProviders()
         bags.RegisterItemOverlayIcon(pluginID, PaintEllesmereItem)
         ellesmereBags = bags
     end
-    Slots.Register(PaintArrow)
+    Slots.Register(PaintBagItem)
     local api = _G.Baganator and _G.Baganator.API
     if api and api ~= baganatorFilterAPI and type(api.RegisterUpgradePlugin) == "function" then
-        api.RegisterUpgradePlugin(pluginLabel, pluginID, function(link)
-            return R:IsGearUpgrade(link)
-        end)
+        api.RegisterUpgradePlugin(pluginLabel, pluginID, SearchBaganator)
         baganatorFilterAPI = api
     end
     if api and api ~= baganatorWidgetAPI and type(api.RegisterCornerWidget) == "function" then
@@ -243,8 +401,9 @@ local function RefreshBaganator(api, widgetsOnly)
 end
 
 local libEvent = LibStub and LibStub.GetLibrary and LibStub:GetLibrary("LibEvent.7000")
-if libEvent and libEvent.attachEvent then
+if ns.UpgradeItems and libEvent and libEvent.attachEvent then
     libEvent:attachEvent("ITEM_CHANGED", function(_, previous, current)
+        bagDecisions, storeDecision = nil, nil
         local key = ns.UpgradeItems.Key(current)
         if ns.UpgradeItems.Forget(key) then R:InvalidateGearUpgrades() end
     end)
@@ -260,11 +419,26 @@ if libEvent and libEvent.attachTrigger then
     end)
 end
 
-function R:RequestGearUpgradeDisplay()
-    if refreshTimer or InCombatLockdown() then return end
+-- nil forces a repaint. true compares every bag, a set limits the pass to
+-- BAG_UPDATE's bag IDs. A full request always wins a coalesced batch.
+function R:RequestGearUpgradeDisplay(bags)
+    if not bags then bagDecisions, storeDecision = nil, nil end
+    if InCombatLockdown() then return end
+    if not bags then
+        epoch = epoch + 1
+        queuedBags = nil
+    elseif not refreshTimer then
+        queuedBags = bags
+    elseif queuedBags and queuedBags ~= true then
+        if bags == true then queuedBags = true
+        else for bag in pairs(bags) do queuedBags[bag] = true end end
+    end
+    if refreshTimer then return end
     refreshTimer = C_Timer.NewTimer(0.2, function()
-        refreshTimer = nil
+        local batch = queuedBags
+        refreshTimer, queuedBags = nil, nil
         if InCombatLockdown() then return end
+        activeBags = type(batch) == "table" and batch or nil
         local baganatorAPI = RegisterBagProviders()
         if hooksecurefunc then
             UpdateNativeBag(ContainerFrameCombinedBags)
@@ -272,18 +446,22 @@ function R:RequestGearUpgradeDisplay()
                 UpdateNativeBag(_G["ContainerFrame" .. index])
             end
         end
-        if ellesmereBags and ellesmereBags:IsVisible() and ellesmereBags.RefreshInventory then
+        -- These hosts already refresh changed items. Ask for an extra pass
+        -- only when other items can be affected, or the scope is unknown.
+        local refreshHosts = not activeBags or (R.HasBagComparisons and R:HasBagComparisons())
+        if refreshHosts and ellesmereBags and ellesmereBags:IsVisible() and ellesmereBags.RefreshInventory then
             ellesmereBags:RefreshInventory()
         end
-        Slots.Refresh()
-        RefreshBaganator(baganatorAPI)
+        Slots.Refresh(batch, refreshHosts)
+        activeBags = nil
+        if refreshHosts then RefreshBaganator(baganatorAPI) end
     end)
 end
 
 local function AddUpgradeLine(tooltip, data)
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
     if InCombatLockdown() or tooltip:IsForbidden() then return end
-    if tooltip.GetPrimaryTooltipData then
+    if tooltip.GetPrimaryTooltipData and (not ns.Forever or data~=nil) then
         local primary = tooltip:GetPrimaryTooltipData()
         if not C.Safe(primary) or not C.Safe(data) or primary ~= data then return end
     end
@@ -291,23 +469,54 @@ local function AddUpgradeLine(tooltip, data)
     local name = owner and owner.GetName and owner:GetName()
     if C.Safe(name) and type(name) == "string" and name:match("^Character%u") then return end
     local _, link = tooltip:GetItem()
-    if R:IsGearUpgrade(link) then
+    local reason = R:GearUpgradeReason(link)
+    if reason then
+        local label = R.L.gearUpgrade
+        if R.L[reason] then label = label .. " · " .. R.L[reason] end
         tooltip:AddLine(" ")
-        tooltip:AddLine("|A:" .. upgradeArrowAtlas .. ":18:18|a " .. R.L.gearUpgrade, 1, 1, 1)
+        local icon = fallbackArrow and "|T"..fallbackArrow..":18:18:0:0:0:0:0:0:0:0:25:255:25|t" or "|A:" .. upgradeArrowAtlas .. ":18:18|a"
+        tooltip:AddLine(icon .. " " .. label, 1, 1, 1)
     end
 end
 
-if TooltipDataProcessor and Enum and Enum.TooltipDataType then
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, AddUpgradeLine)
+elseif ns.Forever then
+    for _, tooltip in ipairs({GameTooltip,ItemRefTooltip}) do
+        if tooltip.HookScript and (not tooltip.HasScript or tooltip:HasScript("OnTooltipSetItem")) then
+            tooltip:HookScript("OnTooltipSetItem",AddUpgradeLine)
+        end
+    end
+end
+
+local function InvalidateOrDefer(clearItems)
+    if InCombatLockdown() then
+        pendingInvalidation = true
+        if clearItems then pendingClearItems = true end
+    else
+        R:InvalidateGearUpgrades(clearItems)
+    end
 end
 
 function R:GearUpgradeOnEvent(event, arg)
     if event == "PLAYER_REGEN_ENABLED" and stylePending then RefreshArrowStyle() end
-    if event == "BAG_UPDATE_DELAYED" then
-        self:InvalidateUpgradeBags()
+    if event == "BAG_UPDATE" then
+        local bag = C.Number(arg)
+        if not bag then
+            changedBags = false
+        elseif IsPlayerBag(bag) and changedBags ~= false then
+            changedBags = changedBags or {}
+            changedBags[bag] = true
+        end
+        return true
+    elseif event == "BAG_UPDATE_DELAYED" then
+        local bags = changedBags
+        changedBags = nil
+        self:InvalidateUpgradeBags(bags or nil)
     elseif event == "PLAYER_LOGIN" then
         self:RequestGearUpgradeDisplay()
     elseif event == "PLAYER_REGEN_DISABLED" then
+        epoch = epoch + 1
         for _, arrow in pairs(arrows) do
             if arrow.lastShown then
                 arrow.lastShown = false
@@ -316,23 +525,48 @@ function R:GearUpgradeOnEvent(event, arg)
             end
         end
         for corner in pairs(baganatorCorners) do corner:Hide() end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        local changed = pendingSlots
+        pendingSlots = nil
+        if pendingInvalidation then
+            local clearItems = pendingClearItems
+            pendingInvalidation, pendingClearItems = nil, nil
+            self:InvalidateGearUpgrades(clearItems)
+        else
+            if changed then
+                for slot in pairs(changed) do self:InvalidateEquipmentSlot(slot) end
+            end
+            -- Combat entry already expired the button visuals. Restore every
+            -- visible slot without discarding valid full-link decisions.
+            self:RequestGearUpgradeDisplay(true)
+        end
     elseif event == "ADDON_LOADED" then
         if C.Safe(arg) and (arg == "Baganator" or arg == "Bagnon" or arg == "NDui"
+            or arg == "ArkInventory" or arg == "BetterBags"
             or arg == "ElvUI" or arg == "EllesmereUIBags" or arg == "Blizzard_UIPanels_Game") then
             self:RequestGearUpgradeDisplay()
         elseif C.Safe(arg) and type(arg) == "string" and arg:match("^QFXGearData") then
             self:InvalidateGearUpgrades()
         end
     elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LEVEL_UP" then
-        self:InvalidateGearUpgrades(true)
+        InvalidateOrDefer(true)
     elseif event == "CURRENCY_DISPLAY_UPDATE" then
-        if C.Safe(arg) and (arg == nil or arg == ns.upgradeCatalyst.currencyID) then self:InvalidateGearUpgrades() end
+        if C.Safe(arg) and (arg == nil or arg == ns.upgradeCatalyst.currencyID) then InvalidateOrDefer() end
         return true
     elseif event == "ITEM_CONVERSION_DATA_READY" then
-        self:InvalidateGearUpgrades()
-    elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_REGEN_ENABLED"
-        or event == "TRAIT_CONFIG_UPDATED" or event == "PLAYER_TALENT_UPDATE"
+        InvalidateOrDefer()
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        local slot = C.Number(arg)
+        if not slot or slot < 1 or slot > 19 or slot % 1 ~= 0 or not self.InvalidateEquipmentSlot then
+            InvalidateOrDefer()
+        elseif InCombatLockdown() then
+            pendingSlots = pendingSlots or {}
+            pendingSlots[slot] = true
+        else
+            self:InvalidateEquipmentSlot(slot)
+        end
+    elseif event == "TRAIT_CONFIG_UPDATED" or event == "PLAYER_TALENT_UPDATE"
         or (event == "PLAYER_SPECIALIZATION_CHANGED" and C.Safe(arg) and arg == "player") then
-        if not InCombatLockdown() then self:InvalidateGearUpgrades() end
+        InvalidateOrDefer()
     end
 end

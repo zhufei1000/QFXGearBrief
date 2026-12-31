@@ -16,6 +16,8 @@ end
 local function displayChoices(gearSlots, slot, equipped)
     local slotData = gearSlots and gearSlots[slot]
     local choices = slotData and slotData.top3 or {}
+    -- Main-hand and off-hand scores come from independent leaderboards.
+    if slotData and slotData.weaponMetric then return choices end
     local partner = slotPartner(slot)
     local partnerData = partner and gearSlots and gearSlots[partner]
     local otherChoices = partnerData and partnerData.top3
@@ -164,10 +166,20 @@ local function addRankLine(line, equipped, mark)
     end
 end
 
+local function gearMetricText(item, metric)
+    if metric then
+        local value = item.throughput
+        if not value or value <= 0 then return metric .. " —" end
+        return metric .. " " .. (BreakUpLargeNumbers and BreakUpLargeNumbers(value) or tostring(value))
+    end
+    return item.usage and string.format("%.1f%%", item.usage * 100) or "—"
+end
+
 function R:GearTooltip(row, owner)
     GameTooltip:SetOwner(owner or row, "ANCHOR_CURSOR")
     local gearSlots = self.data and self.data.gearSlots
     local ranking = gearSlots and gearSlots[sharedRankingSlot(row.slot)]
+    local metric = ranking and (ranking.weaponMetric or ranking.trinketMetric)
     local choices = ranking and ranking.rankedItems and ranking.top3 or row.choices
     local top = choices and choices[1]
     local link = owner and owner.link or row.displayLink
@@ -191,9 +203,9 @@ function R:GearTooltip(row, owner)
         local rank = self:UpgradeRank(gearSlots, row.slot, item.itemID) or i
         local equipped = (row.equippedID and item.itemID == row.equippedID)
             or (row.equippedPairID and item.itemID == row.equippedPairID)
-        local usage = item.usage and string.format("%.1f%%", item.usage * 100) or "—"
+        local value = gearMetricText(item, metric)
         local rankLabel = RankText(self, gearSlots, row.slot, item.itemID, rank, equipped)
-        addRankLine(string.format("%s. %s · %s · %s", rankLabel, name, usage, self:Source(item.itemID, self.data)), equipped, true)
+        addRankLine(string.format("%s. %s · %s · %s", rankLabel, name, value, self:Source(item.itemID, self.data)), equipped, true)
     end
     if self.data and self.data.combinations then
         local combinations = self.data.combinations[comboGroup(row.slot)]
@@ -201,7 +213,8 @@ function R:GearTooltip(row, owner)
             for _, combo in ipairs(combinations) do
                 local names = {}
                 for _, id in ipairs(combo.items) do names[#names+1]=self:ItemLabel(id) end
-                GameTooltip:AddLine(self.L.combinations .. ": " .. table.concat(names, " + ") .. string.format(" (%.1f%%)", combo.usage*100), 1,0.82,0, true)
+                local suffix = metric and "" or string.format(" (%.1f%%)", combo.usage*100)
+                GameTooltip:AddLine(self.L.combinations .. ": " .. table.concat(names, " + ") .. suffix, 1,0.82,0, true)
             end
         end
     end

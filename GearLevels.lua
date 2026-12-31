@@ -11,8 +11,8 @@ local details = ns.CharacterDetails
 -- Level text and the three details share a layout, but each has its own visibility.
 local function characterEnabled()
     local db = QFXGearBriefDB
-    return db and (enabled("PaperDoll") or (db.EnableUpgradeProgress and db.PaperDollOutsideTrack)
-        or (db.EnableEnchants and db.PaperDollEnchant) or (db.EnableGems and db.PaperDollSockets))
+    return db and (enabled("PaperDoll") or (not ns.Forever and db.EnableUpgradeProgress and db.PaperDollOutsideTrack)
+        or (db.EnableEnchants and db.PaperDollEnchant) or (not ns.Forever and db.EnableGems and db.PaperDollSockets))
 end
 
 -- Keep the entire item payload (including bonuses and scaling), never the display name.
@@ -144,6 +144,7 @@ function ns.TrackHue(link, info)
 end
 
 function ns.LevelTrack(link)
+    if ns.Forever then return white end
     local key = itemKey(link)
     if not key then return white end
     local cached = facts[key]
@@ -243,7 +244,7 @@ local function render(button, state, fromLoad)
     if not level then return end
     state.waiting = nil
     state.epoch = epoch
-    local qualityMode = QFXGearBriefDB.ShowColoredItemLevelString
+    local qualityMode = ns.Forever or QFXGearBriefDB.ShowColoredItemLevelString
     local fact = (showSlot or qualityMode or state.characterSlot) and facts[itemKey(state.link)]
     updateSlotName(state, showSlot and fact)
     if state.kind == "Bag" or state.kind == "Bank" then containers[button] = true end
@@ -261,7 +262,7 @@ local function render(button, state, fromLoad)
         enchant, missing, atlas = details.Enchant(state, level, fact and fact.slot)
     end
     -- The rank always sits beside the icon, independent of the level's anchor.
-    local showTrack = state.characterSlot and QFXGearBriefDB.EnableUpgradeProgress and QFXGearBriefDB.PaperDollOutsideTrack
+    local showTrack = not ns.Forever and state.characterSlot and QFXGearBriefDB.EnableUpgradeProgress and QFXGearBriefDB.PaperDollOutsideTrack
     local color, track, retryTrack
     if not qualityMode or showTrack then
         color, track, retryTrack = ns.LevelTrack(state.link)
@@ -347,6 +348,7 @@ end
 
 -- Route these before the legacy generic hook, including empty/recycled buttons.
 function ns.RouteGearButton(button, link, quality)
+    if ns.Forever then return false end
     if ns.BagSlots and ns.BagSlots.Route(button, link) then return true end
     local kind, auctionLevel
     if button.GetBankTabID and button.GetContainerSlotID then
@@ -407,7 +409,7 @@ function ns.RouteGearButton(button, link, quality)
     return true
 end
 
-if MerchantFrameItem_UpdateQuality then
+if not ns.Forever and MerchantFrameItem_UpdateQuality then
     hooksecurefunc("MerchantFrameItem_UpdateQuality", function(row, link)
         ns.PaintGearLevel(row.ItemButton, "Merchant", link)
     end)
@@ -415,8 +417,9 @@ end
 
 local slots = {"Head","Neck","Shoulder","Shirt","Chest","Waist","Legs","Feet","Wrist",
     "Hands","Finger0","Finger1","Trinket0","Trinket1","Back","MainHand","SecondaryHand"}
+if ns.HasRangedSlot then slots[18] = "Ranged" end
 local equipmentDirty
-local function equipment(prefix, unit, kind)
+local function equipment(prefix, unit, kind, snapshot)
     -- Only the player's fixed slots can be repainted during combat.
     local combat = InCombatLockdown()
     if combat then equipmentDirty = true end
@@ -425,10 +428,45 @@ local function equipment(prefix, unit, kind)
     for id, slot in ipairs(slots) do
         local button = _G[prefix .. slot .. "Slot"]
         if id ~= 4 and button and (active or displays[button]) then
-            local link = active and GetInventoryItemLink(unit, id)
+            local link
+            if active then
+                if snapshot then
+                    local entry = snapshot[id]
+                    link = entry and entry.link
+                else
+                    link = GetInventoryItemLink(unit, id)
+                end
+            end
             ns.PaintGearLevel(button, kind, link, nil, nil, kind == "PaperDoll" and id)
         end
     end
+end
+
+-- Forever/Panels owns inspection readiness and equipment events. Reuse the
+-- sidebar snapshot (including empty slots) when it has already been read.
+if ns.Forever then
+    function ns.RefreshEquipmentIcons(own, unit, snapshot)
+        if own then equipment("Character", unit, "PaperDoll", snapshot)
+        else equipment("Inspect", unit, "Inspect", snapshot) end
+    end
+    events:attachEvent("PLAYER_LEVEL_UP", resetFacts)
+    events:attachTrigger("ITEMLEVEL_DISPLAY_CHANGED", function(_,changed)
+        epoch = epoch + 1
+        local scope=ns.DisplayStyles.Scope(changed)
+        if ns.ForeverUpgrades and (not scope or scope=="Bag") then
+            ns.ForeverUpgrades:RequestGearUpgradeDisplay()
+        end
+    end)
+    events:attachEvent("PLAYER_REGEN_DISABLED",function()
+        for button in pairs(containers) do
+            local state=displays[button]
+            if state and not (button.IsForbidden and button:IsForbidden()) then
+                hide(button,state)
+                state.link,state.epoch,state.waiting=nil,nil,nil
+            end
+        end
+    end)
+    return
 end
 
 local function player()
