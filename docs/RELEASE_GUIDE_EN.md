@@ -10,7 +10,7 @@ Working release reference for the **QFX GearBrief** brand migration, version **v
 | CurseForge title | QFX GearBrief – Gear Inspector, BiS & Upgrade Finder |
 | CurseForge project ID | `1735274` (existing project; keep it for the update stream) |
 | Existing listing | https://www.curseforge.com/wow/addons/qfx-gearbrief — renamed slug; legacy `/wow/addons/inspect-for-ellesmereui` redirects here |
-| Game / edition | World of Warcraft, Retail (CurseForge upload); Forever / 无限版 build published on GitHub Releases only |
+| Game / edition | World of Warcraft, Retail 12.1.7 and Forever / 无限版 1.60.1 (both uploaded to CurseForge and GitHub Releases) |
 | Current addon version | v2.3.76 (Retail and Forever TOCs share the same version) |
 | Addon folder / TOC | `QFXGearBrief` / `QFXGearBrief.toc` (the Forever package's root TOC content comes from `Forever/QFXGearBrief.toc`) |
 | Installable ZIPs | `dist/QFXGearBrief_2.3.76.zip` → `QFXGearBrief_<version>.zip` (Retail); `dist/QFXGearBrief_Forever_2.3.76.zip` → `QFXGearBrief_Forever_<version>.zip` (Forever) |
@@ -20,12 +20,12 @@ Working release reference for the **QFX GearBrief** brand migration, version **v
 | License | MIT, as declared in the bundled [LICENSE](../LICENSE) |
 | Required external addons | None |
 | Optional integrations | EllesmereUI styling and bags, Baganator / Bagnon / NDui / ElvUI bag overlays, QFX Addon Manager |
-| TOC interfaces | Retail 12.1.7: `120100`, `120007`, `120105`, `120107`; Forever 1.60.1: `16001` (game type `camelot`) |
+| TOC interfaces | Retail 12.1.7: `120107`; Forever 1.60.1: `16001` (game type `camelot`) |
 | Source | https://github.com/zhufei1000/QFXGearBrief |
 | Issues | https://github.com/zhufei1000/QFXGearBrief/issues |
 | Downloads | https://github.com/zhufei1000/QFXGearBrief/releases |
 
-The GitHub repository name stays unchanged for link stability. Game-version entries on CurseForge should match Retail versions you have tested; do not add PTR or future versions preemptively, and keep Classic/Forever material out of the screenshots and gallery.
+The GitHub repository name stays unchanged for link stability. Game-version entries on CurseForge must match the tested versions only: `12.1.7` for Retail and `1.60.1` for Forever. Do not add older, PTR, or future versions preemptively, and keep Classic material out of the screenshots and gallery.
 
 ### Categories
 
@@ -77,7 +77,7 @@ Run from the repository root:
 ```sh
 python -m pip install -r tests/requirements.txt
 python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
-python -m unittest tests/test_trinket_ranking.py
+python -m unittest tests/test_trinket_ranking.py tests/test_upload_curseforge.py
 python tools/package_recommendations.py --tag v2.3.76
 python tools/verify_packages.py dist/QFXGearBrief_2.3.76.zip dist/QFXGearBrief_Forever_2.3.76.zip
 ```
@@ -114,9 +114,9 @@ Use descriptive filenames, consistent typography and readable text. If real game
 1. Confirm the package, test results and real-client smoke check. If the same `v2.3.76` tag or published GitHub Release already exists, do not move or overwrite it; the release workflow preserves already-published assets. Any formal public re-release needs an explicit maintainer version/tag decision.
 2. Copy the title from `title.txt`, the summary from `summary.txt`, and the description from `listing_qfx_gearbrief_combined.md` into the existing project `1735274`; use `summary_zh.txt` or the separate Chinese description where the platform exposes a localized field.
 3. Replace the project icon and gallery with the QFX GearBrief media. Update categories as listed above. Paste `cf_changelog_2365.md` into the file changelog where the entry is still only a “Full Changelog” link. Check the public description for stale `Inspect for EllesmereUI` installation paths, old commands presented as the only options, or outdated claims.
-4. Upload the Retail `QFXGearBrief_2.3.76.zip` (not the Forever ZIP) to the existing project, select tested Retail game versions, paste the changelog from `cf_changelog_2365.md` and choose the appropriate release type. EllesmereUI is optional; no external data addon is required for the bundled database.
-5. Review moderation feedback if any, then confirm the approved file is public.
-6. Download the Retail ZIP from the public listing and verify: `QFXGearBrief/QFXGearBrief.toc`, title `QFX GearBrief`, version `v2.3.76`, new SavedVariables, and a clean installation smoke test. Confirm that existing installations can update through project `1735274`. The Forever ZIP `QFXGearBrief_Forever_2.3.76.zip` is published on GitHub Releases only.
+4. Upload both `QFXGearBrief_2.3.76.zip` (Retail) and `QFXGearBrief_Forever_2.3.76.zip` (Forever) to the existing project. Tag the Retail file with `12.1.7` only (`120107`) and the Forever file with `1.60.1` only (`16001`); do not select older versions. Paste the changelog from `cf_changelog_2365.md` and choose the appropriate release type. EllesmereUI is optional; no external data addon is required for the bundled database.
+5. Review moderation feedback if any, then confirm the approved files are public.
+6. Download both ZIPs from the public listing and verify: `QFXGearBrief/QFXGearBrief.toc`, title `QFX GearBrief`, version `v2.3.76`, new SavedVariables, and a clean installation smoke test. Confirm that existing installations can update through project `1735274`.
 7. Check the listing URL and search results after saving; search positions are not guaranteed. Update external links if the slug changes.
 
 ### Optional WoWInterface listing
@@ -149,4 +149,4 @@ git push origin "${VERSION}"
 
 The `Release addon` workflow checks the tag against the TOC, runs Lua and recommendation tests, builds `QFXGearBrief_<version>.zip` (Retail) and `QFXGearBrief_Forever_<version>.zip` (Forever), verifies both archives, generates `dist/SHA256SUMS.txt` covering both ZIPs, and publishes a GitHub Release with title `QFX GearBrief <tag>`. The package script also accepts `--tag` to enforce the match and rejects a Retail/Forever TOC version mismatch.
 
-To enable CurseForge uploads, create an upload token on the [CurseForge API Tokens](https://legacy.curseforge.com/account/api-tokens) page and add it as `CF_API_TOKEN` under the repository's Actions secrets. With the secret configured, the workflow uploads the Retail ZIP to project `1735274` using the GitHub release notes as Markdown changelog and game versions derived from the TOC `## Interface` line. Without the secret, upload steps are skipped and only GitHub is published. Existing CurseForge files are skipped, and already-published GitHub Releases keep their assets. WoWInterface and other platforms remain manual steps; refresh the CurseForge description, icon, gallery, categories, supported versions and changelog separately from uploading a file.
+To enable CurseForge uploads, create an upload token on the [CurseForge API Tokens](https://legacy.curseforge.com/account/api-tokens) page and add it as `CF_API_TOKEN` under the repository's Actions secrets. With the secret configured, the workflow uploads the Retail ZIP (`120107` → `12.1.7`) and the Forever ZIP (`16001` → `1.60.1`) to project `1735274` using the GitHub release notes as Markdown changelog. Game versions are derived from each edition's TOC `## Interface` line, and no other versions are declared. Without the secret, upload steps are skipped and only GitHub is published. Existing CurseForge files are skipped, and already-published GitHub Releases keep their assets. WoWInterface and other platforms remain manual steps; refresh the CurseForge description, icon, gallery, categories, supported versions and changelog separately from uploading a file.

@@ -46,7 +46,7 @@ jobs:
       - name: Test Lua, recommendation data and trinket rankings
         run: |
           python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
-          python -m unittest tests/test_trinket_ranking.py
+          python -m unittest tests/test_trinket_ranking.py tests/test_upload_curseforge.py
       - name: Verify packages and generate SHA256
         run: |
           version="${RELEASE_TAG#v}"
@@ -95,10 +95,10 @@ jobs:
           python tools/verify_packages.py "published/$retail" "published/$forever"
           gh release view "$RELEASE_TAG" --json body --jq '.body // ""' > changelog.md
           echo "Verified $retail and $forever on GitHub Release $RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
-      - name: Report skipped CurseForge upload
+      - name: Report skipped CurseForge uploads
         if: env.HAS_CF_TOKEN != 'true'
-        run: echo 'CurseForge skipped (CF_API_TOKEN is unset)' >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload package to CurseForge
+        run: echo 'CurseForge uploads skipped (CF_API_TOKEN is unset)' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Retail package to CurseForge
         if: env.HAS_CF_TOKEN == 'true'
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -108,4 +108,17 @@ jobs:
             --project-id 1735274 \
             --zip "published/QFXGearBrief_${RELEASE_TAG#v}.zip" \
             --tag "$RELEASE_TAG" \
+            --edition retail \
+            --changelog-file changelog.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload Forever package to CurseForge
+        if: env.HAS_CF_TOKEN == 'true'
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python tools/upload_curseforge.py \
+            --project-id 1735274 \
+            --zip "published/QFXGearBrief_Forever_${RELEASE_TAG#v}.zip" \
+            --tag "$RELEASE_TAG" \
+            --edition forever \
             --changelog-file changelog.md | tee -a "$GITHUB_STEP_SUMMARY"

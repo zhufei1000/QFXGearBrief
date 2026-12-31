@@ -1,4 +1,4 @@
-## Interface: 120100, 120007, 120105, 120107
+## Interface: 120107
 ## Title: QFX GearBrief
 ## IconTexture: Interface\AddOns\QFXGearBrief\texture\settings\qfx-gearbrief.blp
 ## Version: v2.3.76

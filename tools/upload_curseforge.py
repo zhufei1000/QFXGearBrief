@@ -13,6 +13,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 TOC = ROOT / "QFXGearBrief.toc"
+FOREVER_TOC = ROOT / "Forever" / "QFXGearBrief.toc"
 ADDON = TOC.stem
 UPLOAD_URL = "https://wow.curseforge.com/api/projects/{project}/upload-file"
 FILES_URL = "https://www.curseforge.com/api/v1/mods/{project}/files?pageIndex=0&pageSize=50"
@@ -36,6 +37,15 @@ def interface_versions(toc_path):
 
 def interface_name(value):
     return f"{value // 10000}.{value // 100 % 100}.{value % 100}"
+
+
+def edition_toc(edition):
+    return FOREVER_TOC if edition == "forever" else TOC
+
+
+def edition_zip_name(tag, edition):
+    suffix = "Forever_" if edition == "forever" else ""
+    return f"{ADDON}_{suffix}{tag[1:]}.zip"
 
 
 def resolve_game_versions(available, names):
@@ -114,7 +124,12 @@ def main():
     parser.add_argument("--project-id", type=int, required=True, help="CurseForge project ID")
     parser.add_argument("--zip", required=True, help="Installable addon ZIP (glob patterns allowed)")
     parser.add_argument("--tag", required=True, help="Release tag such as v2.3.4")
-    parser.add_argument("--toc", default=str(TOC), help="TOC used for game versions")
+    parser.add_argument("--edition", choices=("retail", "forever"), default="retail",
+                        help="Addon edition (default: retail)")
+    parser.add_argument("--toc", default=None,
+                        help="TOC used for game versions (default: edition TOC)")
+    parser.add_argument("--display-name", default=None,
+                        help="CurseForge file display name (default: tag, or tag + Forever)")
     parser.add_argument("--changelog-file", help="Markdown changelog file to attach")
     parser.add_argument("--release-type", default="release", choices=("release", "beta", "alpha"))
     parser.add_argument("--token-env", default="CF_API_TOKEN", help="Environment variable with the API token")
@@ -128,16 +143,23 @@ def main():
     if not zip_path.is_file():
         parser.error(f"not a file: {zip_path}")
 
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag) or zip_path.name != f"{ADDON}_{args.tag[1:]}.zip":
+    if (not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag)
+            or zip_path.name != edition_zip_name(args.tag, args.edition)):
         parser.error("ZIP name and release tag must match")
-    names = [interface_name(value) for value in interface_versions(args.toc)]
+    toc_path = Path(args.toc) if args.toc else edition_toc(args.edition)
+    if not toc_path.is_absolute():
+        toc_path = ROOT / toc_path
+    names = [interface_name(value) for value in interface_versions(toc_path)]
+    display_name = args.display_name or (f"{args.tag} Forever" if args.edition == "forever" else args.tag)
     changelog = read_changelog(args.changelog_file, args.tag)
     token = os.environ.get(args.token_env, "")
 
     if args.dry_run:
         print(f"project: {args.project_id}")
         print(f"file: {zip_path} ({zip_path.stat().st_size} bytes)")
-        print(f"displayName: {args.tag}")
+        print(f"edition: {args.edition}")
+        print(f"toc: {toc_path.relative_to(ROOT) if toc_path.is_relative_to(ROOT) else toc_path}")
+        print(f"displayName: {display_name}")
         print(f"releaseType: {args.release_type}")
         print(f"game versions: {', '.join(names)}")
         print(f"changelog: {len(changelog)} chars")
@@ -168,7 +190,7 @@ def main():
         raise SystemExit(f"no CurseForge game version matches {names}")
 
     metadata = {"changelog": changelog, "changelogType": "markdown",
-                "displayName": args.tag, "releaseType": args.release_type,
+                "displayName": display_name, "releaseType": args.release_type,
                 "gameVersions": game_versions}
     try:
         result = api_upload(args.project_id, token, zip_path, metadata)

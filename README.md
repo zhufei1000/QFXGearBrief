@@ -4,7 +4,7 @@
 
 **See your gear. Find your next upgrade.** A World of Warcraft Retail gear assistant for inspecting item level, gems, enchants, upgrades, sets and stats, comparing per-specialization Mythic+ and raid references, and spotting bag upgrades with green arrows. Standalone, with optional EllesmereUI styling and bag overlays.
 
-当前版本 / Current version：`v2.3.76`。正式服接口 / Retail interfaces（12.1.7）：`120100`, `120007`, `120105`, `120107`；无限版接口 / Forever interface（1.60.1）：`16001`。
+当前版本 / Current version：`v2.3.76`。正式服接口 / Retail interfaces（12.1.7）：`120107`；无限版接口 / Forever interface（1.60.1）：`16001`。
 
 ## 功能概览 / Features
 
@@ -156,7 +156,7 @@ python -X utf8 tools/local_data/build_data.py --version 1.0.0
 ## 自动检查与发布 / Checks and Releases
 
 - 推送到 `main` 或创建 Pull Request 时，`Check addon` 工作流会安装 `tests/requirements.txt`、运行推荐与界面回归及 `tests/test_trinket_ranking.py`、打包并验证正式服与无限版 ZIP。
-- 推送 `v*` 标签，或在 Actions 中手动运行 `Release addon` 并指定已有标签，会触发发布流程：校验标签与 `QFXGearBrief.toc` 版本一致 → 运行测试 → 构建并验证 `dist/QFXGearBrief_<version>.zip` 与 `dist/QFXGearBrief_Forever_<version>.zip` → 生成包含两个 ZIP 的 `dist/SHA256SUMS.txt` → 创建/更新 GitHub Release（标题 `QFX GearBrief <tag>`）。已正式发布的 Release 不会被重复覆盖。CurseForge 上传仍只使用正式服版 `QFXGearBrief_<version>.zip`。
+- 推送 `v*` 标签，或在 Actions 中手动运行 `Release addon` 并指定已有标签，会触发发布流程：校验标签与 `QFXGearBrief.toc` 版本一致 → 运行测试 → 构建并验证 `dist/QFXGearBrief_<version>.zip` 与 `dist/QFXGearBrief_Forever_<version>.zip` → 生成包含两个 ZIP 的 `dist/SHA256SUMS.txt` → 创建/更新 GitHub Release（标题 `QFX GearBrief <tag>`）。已正式发布的 Release 不会被重复覆盖。配置 CurseForge Token 后，发布流程会分别上传正式服 ZIP（仅 `120107` / 12.1.7）与无限版 ZIP（仅 `16001` / 1.60.1）。
 ### 维护者本地检查
 
 自动采集器与离线工具共用构建检查。普通采集、打包和客户端同步保持 TOC 版本。仅在明确选择正式发布时递增版本。维护机的 GUI 和发布助手保存在本地，不随插件分发。
@@ -164,19 +164,20 @@ python -X utf8 tools/local_data/build_data.py --version 1.0.0
 - 使用现有采集页面检查完整性并比对数据，运行 `python -X utf8 tools/local_archon/ci_build.py --check-only`。该命令会刷新中间产物，保留项目中的 `GearData/`。
 - 在维护机运行 `python -X utf8 tools/local_archon/release_local.py --check`，核对仓库、主分支和暂存区，在临时目录测试待发布文件并校验正式服与无限版 ZIP。此操作不提交、不打标签、不推送。
 - 正式发布时，采集器检查 `origin` 是否指向 [QFXGearBrief](https://github.com/zhufei1000/QFXGearBrief)，要求本地与远端 `main` 一致、暂存区为空且目标标签不存在。校验成功后同时推送主分支和新标签，并核对 Actions、Release 附件与 CurseForge 上传步骤。
-- 如果推送后报告失败，先查看 [发布记录](https://github.com/zhufei1000/QFXGearBrief/actions/workflows/release.yml)。对已推送的标签重跑原任务，避免重复升版本。工作流会下载已发布的正式服与无限版 ZIP、核对 SHA256，并仅将正式服 ZIP 上传至 CurseForge。
+- 如果推送后报告失败，先查看 [发布记录](https://github.com/zhufei1000/QFXGearBrief/actions/workflows/release.yml)。对已推送的标签重跑原任务，避免重复升版本。工作流会下载已发布的正式服与无限版 ZIP、核对 SHA256，并将两个 ZIP 分别上传至 CurseForge。
 
 ### CurseForge 自动上传（可选）
 
 1. 在 CurseForge 账号的 [API Tokens](https://legacy.curseforge.com/account/api-tokens) 页面生成上传 Token。
 2. 在 GitHub 仓库 Settings → Secrets and variables → Actions 添加 secret `CF_API_TOKEN`。
-3. 配置后，发布流程会把 GitHub Release 说明作为 Markdown changelog，将同版本正式服 ZIP 上传到 CurseForge 项目 `1735274`，游戏版本从 TOC 的 `## Interface` 行解析。未配置 Token 时自动跳过上传；同文件已存在时跳过，重跑不会重复上传。
-4. 可手动运行 [Verify CurseForge upload](https://github.com/zhufei1000/QFXGearBrief/actions/workflows/cf-verify.yml) 做 dry-run：验证 Token、TOC 版本对应的正式服 ZIP、游戏版本匹配与重复文件状态，不上传文件。
+3. 配置后，发布流程会把 GitHub Release 说明作为 Markdown changelog，分别上传同版本正式服 ZIP（`QFXGearBrief_<version>.zip`）与无限版 ZIP（`QFXGearBrief_Forever_<version>.zip`）到 CurseForge 项目 `1735274`。游戏版本分别从两个 TOC 的 `## Interface` 行解析：正式服仅 `120107`（12.1.7），无限版仅 `16001`（1.60.1），不再声明旧版本。未配置 Token 时自动跳过上传；同文件已存在时跳过，重跑不会重复上传。
+4. 可手动运行 [Verify CurseForge upload](https://github.com/zhufei1000/QFXGearBrief/actions/workflows/cf-verify.yml) 做 dry-run：验证 Token、两个 ZIP、游戏版本匹配与重复文件状态，不上传文件。
 
 本地也可先做 dry-run（未设置 `CF_API_TOKEN` 时跳过在线版本查询，只打印待上传元数据）：
 
 ```sh
-python tools/upload_curseforge.py --project-id 1735274 --zip dist/QFXGearBrief_2.3.76.zip --tag v2.3.76 --dry-run
+python tools/upload_curseforge.py --project-id 1735274 --zip dist/QFXGearBrief_2.3.76.zip --tag v2.3.76 --edition retail --dry-run
+python tools/upload_curseforge.py --project-id 1735274 --zip dist/QFXGearBrief_Forever_2.3.76.zip --tag v2.3.76 --edition forever --dry-run
 ```
 
 CurseForge 项目标题、简介与详情文案保存在维护者本地、不随仓库发布的 `docs/cf_backup/` 目录；公开品牌素材见 [品牌素材目录](docs/media/qfx-gearbrief/)。项目现使用新标题与简介，英文版加中文版的合并详情、5 张新图库图与最终版图标；分类为 `Addons` 类，主分类 `Tooltip`、附加分类 `Bags & Inventory`，已移除 `Unit Frames` 与 `Miscellaneous`。新项目地址为 [QFX GearBrief](https://www.curseforge.com/wow/addons/qfx-gearbrief)，旧地址会重定向至此。

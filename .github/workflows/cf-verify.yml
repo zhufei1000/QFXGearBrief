@@ -30,7 +30,7 @@ jobs:
           fi
       - name: Build installable ZIPs
         run: python tools/package_recommendations.py
-      - name: Dry-run CurseForge upload
+      - name: Dry-run CurseForge uploads
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         shell: bash
@@ -41,4 +41,11 @@ jobs:
             --project-id 1735274 \
             --zip "dist/QFXGearBrief_${version}.zip" \
             --tag "v$version" \
+            --edition retail \
+            --dry-run
+          python tools/upload_curseforge.py \
+            --project-id 1735274 \
+            --zip "dist/QFXGearBrief_Forever_${version}.zip" \
+            --tag "v$version" \
+            --edition forever \
             --dry-run

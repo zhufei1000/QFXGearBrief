@@ -32,7 +32,7 @@ jobs:
       - name: Test Lua, recommendation data and trinket rankings
         run: |
           python tests/run_recommendation_tests.py --lazy-dir GearData --real-data --aggregate
-          python -m unittest tests/test_trinket_ranking.py
+          python -m unittest tests/test_trinket_ranking.py tests/test_upload_curseforge.py
       - name: Build and verify installable ZIPs
         run: |
           python tools/package_recommendations.py
