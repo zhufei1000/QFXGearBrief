@@ -3,8 +3,13 @@ from pathlib import Path
 from lupa.lua51 import LuaRuntime
 import os
 import argparse
+import sys
 
 ROOT=Path(__file__).resolve().parents[1]
+
+
+sys.path.insert(0, str(ROOT/"tools"))
+from package_recommendations import TOC, toc_entries
 
 
 def client_runtime(forever=False):
@@ -20,11 +25,34 @@ def client_runtime(forever=False):
 
 
 # Public identity and compatibility contract for the QFX GearBrief rename.
-toc_text=(ROOT/"QFXGearBrief.toc").read_text(encoding="utf-8-sig")
+toc_text=TOC.read_text(encoding="utf-8-sig")
 assert "## Title: QFX GearBrief" in toc_text
 
 # Individual Lua fixtures load subsets. Check actual client order separately.
-modules = [line.strip() for line in toc_text.splitlines() if line.strip().endswith(".lua")]
+retail_files = list(toc_entries(TOC, "standard"))
+forever_files = list(toc_entries(TOC, "camelot"))
+shared = set(retail_files) & set(forever_files)
+assert shared == set("""
+    libs/lib.xml locales/locales.xml Compatibility.lua EllesmereSkin.lua libs/QFXWidgets.lua
+    DisplayStyles.lua Options.lua GearItemCache.lua GearIcons.lua GearDurability.lua GearIconLayout.lua
+    GearLevels.lua InspectFonts.lua InspectItems.lua InspectUnit.lua InspectUnitGemAndEnchant.lua
+    RecommendationLocale.lua BagSlotAdapters.lua RecommendationUpgradeDisplay.lua ManagerBridge.lua
+    SettingsWindow.lua
+""".split()), "Check shared versus client-specific modules"
+assert not any(name.startswith("Forever/") for name in retail_files)
+assert all(name in shared or name.startswith("Forever/") for name in forever_files)
+assert not (ROOT/"Forever"/TOC.name).exists()
+assert len(forever_files) == len(set(forever_files))
+for chain in (
+    ("Options.lua", "Forever/Profile.lua", "GearItemCache.lua"),
+    ("InspectItems.lua", "Forever/SetSummary.lua", "InspectUnit.lua"),
+    ("Forever/BuildLoader.lua", "Forever/Builds.lua", "Forever/ItemSources.lua", "Forever/RaidBuilds.lua"),
+    ("RecommendationLocale.lua", "Forever/Upgrades.lua", "BagSlotAdapters.lua",
+     "RecommendationUpgradeDisplay.lua", "Forever/Panels.lua", "ManagerBridge.lua", "SettingsWindow.lua"),
+):
+    positions = [forever_files.index(name) for name in chain]
+    assert positions == sorted(positions), f"Out of order Forever entries: {chain}"
+modules = [name for name in retail_files if name.endswith(".lua")]
 for path in ROOT.glob("*.lua"):
     assert modules.count(path.name) == 1, f"Expected one TOC entry for {path.name}"
 for chain in (
@@ -78,6 +106,7 @@ for locale in ("zhCN", "zhTW", "enUS", "ruRU"):
     for ranged in (True, False):
         forever = client_runtime(forever=True)
         forever.globals().TEST_RANGED = ranged
+        forever.globals().TEST_TOC = forever.table_from(forever_files)
         forever.eval('assert(loadfile("tests/inspect_display_runtime.lua"))')(locale, False)
 migration_runtime=client_runtime()
 migration_runtime.eval('assert(loadfile("tests/migration_runtime.lua"))')()

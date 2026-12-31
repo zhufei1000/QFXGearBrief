@@ -552,7 +552,8 @@ def replace_manifest(core_path: Path, manifest: dict) -> str:
 def project_interface_line() -> str:
     for line in PROJECT_TOC.read_text(encoding="utf-8-sig").splitlines():
         if re.fullmatch(r"## Interface:[ \t]*\d+(?:[ \t]*,[ \t]*\d+)*[ \t]*", line):
-            return line.rstrip()
+            # Standalone recommendation addons are Retail only.
+            return line.split(",", 1)[0].rstrip() + "\n## AllowLoadGameType: standard"
     raise ValueError(f"Missing or invalid Interface line: {PROJECT_TOC}")
 
 
@@ -937,6 +938,7 @@ def main() -> None:
         spec_ids = sorted(int(p.stem.split("_")[1]) for p in lazy_dir.glob("spec_*.lua"))
         toc_lines = ["GearData\\core.lua", "GearData\\sources.lua"]
         toc_lines += [f"GearData\\spec_{s}.lua" for s in spec_ids]
+        toc_lines = [line + " [AllowLoadGameType standard]" for line in toc_lines]
         (lazy_root / "toc_lines.txt").write_text("\n".join(toc_lines) + "\n", encoding="utf-8")
         check_lazy_files(lazy_dir, len(spec_ids))
         total = sum(p.stat().st_size for p in lazy_dir.glob("*.lua"))

@@ -1,19 +1,23 @@
-## Interface: 120107
+## Interface: 120107, 16001
+## AllowLoadGameType: standard, camelot
 ## Title: QFX GearBrief
 ## IconTexture: Interface\AddOns\QFXGearBrief\texture\settings\qfx-gearbrief.blp
-## Version: v2.3.77
+## Version: v2.3.78
 ## LastUpdated: 2026-12-31
-## Notes: Gear inspection, item level, gems, enchants, durability, stats, per-spec references and bag upgrade finder
-## Notes-zhCN: 装备检视、装等、宝石附魔、耐久、属性、专精参考与背包提升查找
-## Notes-zhTW: 裝備檢視、裝等、寶石附魔、耐久、屬性、專精參考與背包提升查找
+## Notes: Gear inspection, item level, gems, enchants, durability, stats, per-spec references and bag upgrade finder [AllowLoadGameType standard]
+## Notes: Character and inspect gear, item levels, durability and enchants [AllowLoadGameType camelot]
+## Notes-zhCN: 装备检视、装等、宝石附魔、耐久、属性、专精参考与背包提升查找 [AllowLoadGameType standard]
+## Notes-zhCN: 人物装备与观察清单、装等、耐久和附魔 [AllowLoadGameType camelot]
+## Notes-zhTW: 裝備檢視、裝等、寶石附魔、耐久、屬性、專精參考與背包提升查找 [AllowLoadGameType standard]
+## Notes-zhTW: 人物裝備與觀察清單、裝等、耐久和附魔 [AllowLoadGameType camelot]
 ## Author: 群飞轩 (QFX)
 ## X-License: MIT
 ## SavedVariables: QFXGearBriefDB, InspectForEllesmereUIDB
 ## SavedVariablesPerCharacter: QFXGearBriefCharacterDB, InspectForEllesmereUICharacterDB
-## OptionalDeps: EllesmereUI, QFXGearData, QFXConsumableData, QFXAddonManager
+## OptionalDeps: EllesmereUI, QFXGearData, QFXConsumableData, QFXAddonManager [AllowLoadGameType standard]
+## OptionalDeps: EllesmereUI, QFXAddonManager [AllowLoadGameType camelot]
 
 libs\lib.xml
-
 locales\locales.xml
 Compatibility.lua
 EllesmereSkin.lua
@@ -21,82 +25,115 @@ libs\QFXWidgets.lua
 DisplayStyles.lua
 Options.lua
 
+Forever\Profile.lua [AllowLoadGameType camelot]
+
 GearItemCache.lua
 GearIcons.lua
-ItemLevel.lua
+
+ItemLevel.lua [AllowLoadGameType standard]
+
 GearDurability.lua
 
-InspectCore.lua
+InspectCore.lua [AllowLoadGameType standard]
+
 GearIconLayout.lua
 GearLevels.lua
-MouseInspect.lua
+
+MouseInspect.lua [AllowLoadGameType standard]
 
 InspectFonts.lua
 InspectItems.lua
-InspectUnit.lua
-InspectUnitStats.lua
-InspectUnitGemAndEnchant.lua
-InspectUnitSpecialization.lua
-PluginGreenState.lua
 
-GearData\core.lua
-GearData\sources.lua
-GearData\spec_62.lua
-GearData\spec_63.lua
-GearData\spec_64.lua
-GearData\spec_65.lua
-GearData\spec_66.lua
-GearData\spec_70.lua
-GearData\spec_71.lua
-GearData\spec_72.lua
-GearData\spec_73.lua
-GearData\spec_102.lua
-GearData\spec_103.lua
-GearData\spec_104.lua
-GearData\spec_105.lua
-GearData\spec_250.lua
-GearData\spec_251.lua
-GearData\spec_252.lua
-GearData\spec_253.lua
-GearData\spec_254.lua
-GearData\spec_255.lua
-GearData\spec_256.lua
-GearData\spec_257.lua
-GearData\spec_258.lua
-GearData\spec_259.lua
-GearData\spec_260.lua
-GearData\spec_261.lua
-GearData\spec_262.lua
-GearData\spec_263.lua
-GearData\spec_264.lua
-GearData\spec_265.lua
-GearData\spec_266.lua
-GearData\spec_267.lua
-GearData\spec_268.lua
-GearData\spec_269.lua
-GearData\spec_270.lua
-GearData\spec_577.lua
-GearData\spec_581.lua
-GearData\spec_1467.lua
-GearData\spec_1468.lua
-GearData\spec_1473.lua
-GearData\spec_1480.lua
+Forever\SetSummary.lua [AllowLoadGameType camelot]
+
+InspectUnit.lua
+
+InspectUnitStats.lua [AllowLoadGameType standard]
+
+InspectUnitGemAndEnchant.lua
+
+InspectUnitSpecialization.lua [AllowLoadGameType standard]
+PluginGreenState.lua [AllowLoadGameType standard]
+GearData\core.lua [AllowLoadGameType standard]
+GearData\sources.lua [AllowLoadGameType standard]
+GearData\spec_62.lua [AllowLoadGameType standard]
+GearData\spec_63.lua [AllowLoadGameType standard]
+GearData\spec_64.lua [AllowLoadGameType standard]
+GearData\spec_65.lua [AllowLoadGameType standard]
+GearData\spec_66.lua [AllowLoadGameType standard]
+GearData\spec_70.lua [AllowLoadGameType standard]
+GearData\spec_71.lua [AllowLoadGameType standard]
+GearData\spec_72.lua [AllowLoadGameType standard]
+GearData\spec_73.lua [AllowLoadGameType standard]
+GearData\spec_102.lua [AllowLoadGameType standard]
+GearData\spec_103.lua [AllowLoadGameType standard]
+GearData\spec_104.lua [AllowLoadGameType standard]
+GearData\spec_105.lua [AllowLoadGameType standard]
+GearData\spec_250.lua [AllowLoadGameType standard]
+GearData\spec_251.lua [AllowLoadGameType standard]
+GearData\spec_252.lua [AllowLoadGameType standard]
+GearData\spec_253.lua [AllowLoadGameType standard]
+GearData\spec_254.lua [AllowLoadGameType standard]
+GearData\spec_255.lua [AllowLoadGameType standard]
+GearData\spec_256.lua [AllowLoadGameType standard]
+GearData\spec_257.lua [AllowLoadGameType standard]
+GearData\spec_258.lua [AllowLoadGameType standard]
+GearData\spec_259.lua [AllowLoadGameType standard]
+GearData\spec_260.lua [AllowLoadGameType standard]
+GearData\spec_261.lua [AllowLoadGameType standard]
+GearData\spec_262.lua [AllowLoadGameType standard]
+GearData\spec_263.lua [AllowLoadGameType standard]
+GearData\spec_264.lua [AllowLoadGameType standard]
+GearData\spec_265.lua [AllowLoadGameType standard]
+GearData\spec_266.lua [AllowLoadGameType standard]
+GearData\spec_267.lua [AllowLoadGameType standard]
+GearData\spec_268.lua [AllowLoadGameType standard]
+GearData\spec_269.lua [AllowLoadGameType standard]
+GearData\spec_270.lua [AllowLoadGameType standard]
+GearData\spec_577.lua [AllowLoadGameType standard]
+GearData\spec_581.lua [AllowLoadGameType standard]
+GearData\spec_1467.lua [AllowLoadGameType standard]
+GearData\spec_1468.lua [AllowLoadGameType standard]
+GearData\spec_1473.lua [AllowLoadGameType standard]
+GearData\spec_1480.lua [AllowLoadGameType standard]
+
+Forever\BuildLoader.lua [AllowLoadGameType camelot]
+Forever\Builds.lua [AllowLoadGameType camelot]
+Forever\Data\Hunter.lua [AllowLoadGameType camelot]
+Forever\Data\Druid.lua [AllowLoadGameType camelot]
+Forever\Data\Mage.lua [AllowLoadGameType camelot]
+Forever\Data\Paladin.lua [AllowLoadGameType camelot]
+Forever\Data\Priest.lua [AllowLoadGameType camelot]
+Forever\Data\Rogue.lua [AllowLoadGameType camelot]
+Forever\Data\Shaman.lua [AllowLoadGameType camelot]
+Forever\Data\Warlock.lua [AllowLoadGameType camelot]
+Forever\Data\Warrior.lua [AllowLoadGameType camelot]
+Forever\ItemSources.lua [AllowLoadGameType camelot]
+Forever\SourceText.lua [AllowLoadGameType camelot]
+Forever\GearSources.lua [AllowLoadGameType camelot]
+Forever\RaidBuilds.lua [AllowLoadGameType camelot]
 
 RecommendationLocale.lua
-RecommendationCompat.lua
-RecommendationCore.lua
-RecommendationStats.lua
-RecommendationSources.lua
-RecommendationGear.lua
-RecommendationConsumables.lua
-RecommendationPanel.lua
-RecommendationPanelRefresh.lua
-RecommendationUpgradeData.lua
-RecommendationUpgradeItems.lua
-RecommendationUpgradeScoring.lua
-RecommendationUpgrades.lua
+
+RecommendationCompat.lua [AllowLoadGameType standard]
+RecommendationCore.lua [AllowLoadGameType standard]
+RecommendationStats.lua [AllowLoadGameType standard]
+RecommendationSources.lua [AllowLoadGameType standard]
+RecommendationGear.lua [AllowLoadGameType standard]
+RecommendationConsumables.lua [AllowLoadGameType standard]
+RecommendationPanel.lua [AllowLoadGameType standard]
+RecommendationPanelRefresh.lua [AllowLoadGameType standard]
+RecommendationUpgradeData.lua [AllowLoadGameType standard]
+RecommendationUpgradeItems.lua [AllowLoadGameType standard]
+RecommendationUpgradeScoring.lua [AllowLoadGameType standard]
+RecommendationUpgrades.lua [AllowLoadGameType standard]
+
+Forever\Upgrades.lua [AllowLoadGameType camelot]
+
 BagSlotAdapters.lua
 RecommendationUpgradeDisplay.lua
+
+Forever\Panels.lua [AllowLoadGameType camelot]
 
 ManagerBridge.lua
 SettingsWindow.lua

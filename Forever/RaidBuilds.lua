@@ -490,6 +490,45 @@ end
 
 -- Only successful, static item lookups are retained. Equipped links stay on the owner.
 local cache, storeDetails = ns.NewGearItemCache()
+local retryAt, rememberRequest = ns.NewGearItemCache()
+local function requestItem(id)
+    if not id or id <= 0 or cache[id] or not C_Item.RequestLoadItemDataByID then return end
+    local now=GetTime()
+    if retryAt[id] and retryAt[id]>now then return end
+    if C_Item.IsItemDataCachedByID and read(C_Item.IsItemDataCachedByID(id)) then return end
+    rememberRequest(id,now+30)
+    C_Item.RequestLoadItemDataByID(id)
+end
+
+-- Prime just the player's initial page when the sidebar resolves a build.
+-- No login scan, inspect traffic or decoding of other specializations.
+local function primeRows(rows,count)
+    if not rows then return end
+    for i=1,math.min(count,#rows) do
+        local choice=rows[i]
+        for j=2,#choice do requestItem(choice[j]) end
+    end
+end
+
+local function primePreview(state,build,base)
+    if not build or state.primed==build then return end
+    state.primed=build
+    for _,slot in ipairs(ns.InspectItems.Slots) do
+        local key=slot.index
+        if key~=12 and key~=14 then
+            primeRows(build.Gear[key],(key==11 or key==13) and 2 or 1)
+        end
+    end
+    for key=1,5 do primeRows(build.Consumable[key],key==4 and 1 or 3) end
+    local weapon=state.class=="HUNTER" and ns.HasRangedSlot and 18 or 16
+    primeRows(base.Gear[weapon],maxRanks)
+end
+
+local function itemIcon(icon)
+    icon=read(icon)
+    if type(icon)=="number" and icon>0 and icon~=134400 then return icon end
+end
+
 local function details(id)
     if cache[id] then return cache[id] end
     if id < 0 then
@@ -502,13 +541,19 @@ local function details(id)
         return info
     end
     local name,link,quality,_,_,_,_,_,_,icon=C_Item.GetItemInfo(id)
-    name,link,quality,icon=read(name),read(link),read(quality),read(icon)
+    name,link,quality,icon=read(name),read(link),read(quality),itemIcon(icon)
+    -- Local artwork is often ready before the server sends the item hyperlink.
+    if not icon and C_Item.GetItemIconByID then icon=itemIcon(C_Item.GetItemIconByID(id)) end
+    if not icon and C_Item.GetItemInfoInstant then
+        icon=itemIcon(select(5,C_Item.GetItemInfoInstant(id)))
+    end
     local info={name=name or fallbackName(id),link=link,quality=quality,icon=icon or 134400}
-    if name and link and icon then
+    if name and link and quality and icon then
         storeDetails(id,info)
         storeName(id,name)
-    elseif not name then
+    else
         panel.waiting[id]=true
+        if not icon then panel.missingIcon=true end
     end
     return info
 end
@@ -691,8 +736,24 @@ local function makeContent(body)
 end
 
 local function listen()
-    if next(panel.waiting) then panel:RegisterEvent("ITEM_DATA_LOAD_RESULT")
-    else panel:UnregisterEvent("ITEM_DATA_LOAD_RESULT") end
+    if not next(panel.waiting) then
+        panel:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
+        return
+    end
+    panel:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+    for id in pairs(panel.waiting) do requestItem(id) end
+    -- A cold client can briefly lack even the instant icon. Recheck twice
+    -- if the load event arrived before the panel subscribed.
+    if not panel.missingIcon or panel.iconTimer or (panel.iconRetries or 0)>=2 then return end
+    local owner=panel.owner
+    panel.iconRetries=(panel.iconRetries or 0)+1
+    local function retry()
+        if panel.iconTimer~=retry then return end
+        panel.iconTimer=nil
+        if panel.owner==owner and panel.missingIcon and not panel.queued and stateOfPanel() then render() end
+    end
+    panel.iconTimer=retry
+    C_Timer.After(panel.iconRetries==1 and .25 or 1,retry)
 end
 
 showRanking=function(button)
@@ -942,6 +1003,7 @@ render=function()
     panel.talentPoints:SetText(state.points or "—")
     layout()
     wipe(panel.waiting)
+    panel.missingIcon=nil
     if not build then
         panel.body:Hide()
         panel.prompt:Show()
@@ -979,6 +1041,7 @@ local notRanked = "[N/R]"
 local function updateBadges(frame, spec)
     local build = spec and recommendation(frame)
     local base = frame.raidBuild.builds[spec]
+    if frame.unit=="player" and not InCombatLockdown() then primePreview(frame.raidBuild,build,base) end
     for _, slot in ipairs(ns.InspectItems.Slots) do
         local index = slot.index
         local entry = frame.slotCache[index]
@@ -1108,6 +1171,7 @@ local function makePanel()
     panel:SetScript("OnHide",function(self)
         self.owner,self.selected,self.base,self.viewMetric=nil,nil,nil,nil
         self.carried,self.personal=nil,nil
+        self.iconTimer,self.iconRetries,self.missingIcon=nil,nil,nil
         self:UnregisterEvent("BANKFRAME_OPENED")
         self:UnregisterEvent("BANKFRAME_CLOSED")
         self:UnregisterEvent("ITEM_DATA_LOAD_RESULT")

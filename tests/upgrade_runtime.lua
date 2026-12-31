@@ -1237,6 +1237,54 @@ do
             assert(not button.arrowLayer.texture.shown)
         end
     end
+    -- A stamina-only ring with unusual gems must not hide a better bag ring.
+    -- The other equipped ring wins the comparison against the candidate.
+    do
+        local oldLevel, oldSecret = C_Item.GetDetailedItemLevelInfo, issecretvalue
+        local hidden, currentStats = {}
+        local special = link(124, 0, 99999, 228638):gsub("228638:0:0:0", "228638:228639:228640:0")
+        local crafted = link(125, 12802, 0, 240890)
+        local hero = link(126, 12846, 0, 240890)
+        issecretvalue = function(v) return rawequal(v, hidden) end
+        C_Item.GetDetailedItemLevelInfo = function(v)
+            if decode(v) == 124 then return 103 end
+            return oldLevel(v)
+        end
+        C_Item.GetItemStats = function(v)
+            local id = decode(v)
+            if id == 124 then return currentStats end
+            if id == 125 then return {[tokens[1]]=199, [tokens[2]]=199} end
+            if id == 126 then return {[tokens[1]]=136, [tokens[2]]=239} end
+            return stats(v)
+        end
+        bagItem = hero
+        for _, slot in ipairs({11, 12}) do
+            wear[slot], wear[23-slot] = special, crafted
+            for _, pending in ipairs({false, {}, {ITEM_MOD_STAMINA_SHORT=hidden},
+                    {ITEM_MOD_STAMINA_SHORT=57, [tokens[1]]=hidden}}) do
+                currentStats = pending or nil
+                R:InvalidateGearUpgrades(true)
+                flush()
+                assert(not button.arrowLayer.texture.shown and queued, "unreadable ring must wait")
+                currentStats = {ITEM_MOD_STAMINA_SHORT=57}
+                flush()
+                assert(R:GearUpgradeReason(hero) == "upgradeStats", "stamina-only ring in slot " .. slot)
+                checkArrowLayer(button, button.arrowLayer)
+                tooltipCallback(GameTooltip, primary)
+                assert(#text == 2 and text[2][1]:find("属性更优", 1, true))
+                text = {}
+            end
+            wear[slot] = hero
+            R:GearUpgradeOnEvent("PLAYER_EQUIPMENT_CHANGED", slot)
+            flush()
+            assert(not button.arrowLayer.texture.shown and not R:IsGearUpgrade(special))
+            wear[slot] = special
+            R:GearUpgradeOnEvent("PLAYER_EQUIPMENT_CHANGED", slot)
+            flush()
+            checkArrowLayer(button, button.arrowLayer)
+        end
+        C_Item.GetItemStats, C_Item.GetDetailedItemLevelInfo, issecretvalue = stats, oldLevel, oldSecret
+    end
     wear[11],wear[12]=link(124,12804,99999),link(110,12846)
     R:InvalidateGearUpgrades(true)
     assert(R:IsGearUpgrade(link(126,12838,7997)))

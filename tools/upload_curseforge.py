@@ -11,10 +11,13 @@ import urllib.error
 import urllib.request
 import uuid
 
-ROOT = Path(__file__).resolve().parents[1]
-TOC = ROOT / "QFXGearBrief.toc"
-FOREVER_TOC = ROOT / "Forever" / "QFXGearBrief.toc"
-ADDON = TOC.stem
+if __package__:
+    from .verify_packages import verify
+    from .package_recommendations import TOC, ADDON
+else:
+    from verify_packages import verify
+    from package_recommendations import TOC, ADDON
+
 UPLOAD_URL = "https://wow.curseforge.com/api/projects/{project}/upload-file"
 FILES_URL = "https://www.curseforge.com/api/v1/mods/{project}/files?pageIndex=0&pageSize=50"
 VERSIONS_URL = "https://wow.curseforge.com/api/game/versions"
@@ -39,15 +42,6 @@ def interface_name(value):
     return f"{value // 10000}.{value // 100 % 100}.{value % 100}"
 
 
-def edition_toc(edition):
-    return FOREVER_TOC if edition == "forever" else TOC
-
-
-def edition_zip_name(tag, edition):
-    suffix = "Forever_" if edition == "forever" else ""
-    return f"{ADDON}_{suffix}{tag[1:]}.zip"
-
-
 def resolve_game_versions(available, names):
     retail = [item for item in available if item.get("gameVersionTypeID") == RETAIL_TYPE_ID]
     chosen, missing = [], []
@@ -60,6 +54,13 @@ def resolve_game_versions(available, names):
         elif match["id"] not in chosen:
             chosen.append(match["id"])
     return chosen, missing
+
+
+def require_game_versions(available, names):
+    chosen, missing = resolve_game_versions(available, names)
+    if missing or len(chosen) != len(names):
+        raise SystemExit(f"Need distinct CurseForge game versions for {names}, missing {missing}")
+    return chosen
 
 
 def api_get(url, token):
@@ -124,12 +125,8 @@ def main():
     parser.add_argument("--project-id", type=int, required=True, help="CurseForge project ID")
     parser.add_argument("--zip", required=True, help="Installable addon ZIP (glob patterns allowed)")
     parser.add_argument("--tag", required=True, help="Release tag such as v2.3.4")
-    parser.add_argument("--edition", choices=("retail", "forever"), default="retail",
-                        help="Addon edition (default: retail)")
-    parser.add_argument("--toc", default=None,
-                        help="TOC used for game versions (default: edition TOC)")
     parser.add_argument("--display-name", default=None,
-                        help="CurseForge file display name (default: tag, or tag + Forever)")
+                        help="CurseForge file display name (default: tag)")
     parser.add_argument("--changelog-file", help="Markdown changelog file to attach")
     parser.add_argument("--release-type", default="release", choices=("release", "beta", "alpha"))
     parser.add_argument("--token-env", default="CF_API_TOKEN", help="Environment variable with the API token")
@@ -144,21 +141,18 @@ def main():
         parser.error(f"not a file: {zip_path}")
 
     if (not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag)
-            or zip_path.name != edition_zip_name(args.tag, args.edition)):
+            or zip_path.name != f"{ADDON}_{args.tag[1:]}.zip"):
         parser.error("ZIP name and release tag must match")
-    toc_path = Path(args.toc) if args.toc else edition_toc(args.edition)
-    if not toc_path.is_absolute():
-        toc_path = ROOT / toc_path
-    names = [interface_name(value) for value in interface_versions(toc_path)]
-    display_name = args.display_name or (f"{args.tag} Forever" if args.edition == "forever" else args.tag)
+    verify(zip_path)
+    names = [interface_name(value) for value in interface_versions(TOC)]
+    display_name = args.display_name or args.tag
     changelog = read_changelog(args.changelog_file, args.tag)
     token = os.environ.get(args.token_env, "")
 
     if args.dry_run:
         print(f"project: {args.project_id}")
         print(f"file: {zip_path} ({zip_path.stat().st_size} bytes)")
-        print(f"edition: {args.edition}")
-        print(f"toc: {toc_path.relative_to(ROOT) if toc_path.is_relative_to(ROOT) else toc_path}")
+        print(f"toc: {TOC.name}")
         print(f"displayName: {display_name}")
         print(f"releaseType: {args.release_type}")
         print(f"game versions: {', '.join(names)}")
@@ -168,10 +162,8 @@ def main():
         else:
             print(f"{zip_path.name} is not on CurseForge yet; a real upload would proceed")
         if token:
-            chosen, missing = resolve_game_versions(api_get(VERSIONS_URL, token), names)
+            chosen = require_game_versions(api_get(VERSIONS_URL, token), names)
             print(f"resolved version ids: {chosen}")
-            for name in missing:
-                print(f"warning: no CurseForge game version entry for {name}", file=sys.stderr)
         else:
             print(f"({args.token_env} not set; skipping game version lookup)")
         return 0
@@ -183,12 +175,7 @@ def main():
         print(f"{zip_path.name} is already on CurseForge; skipping upload")
         return 0
 
-    game_versions, missing = resolve_game_versions(api_get(VERSIONS_URL, token), names)
-    for name in missing:
-        print(f"warning: no CurseForge game version entry for {name}", file=sys.stderr)
-    if not game_versions:
-        raise SystemExit(f"no CurseForge game version matches {names}")
-
+    game_versions = require_game_versions(api_get(VERSIONS_URL, token), names)
     metadata = {"changelog": changelog, "changelogType": "markdown",
                 "displayName": display_name, "releaseType": args.release_type,
                 "gameVersions": game_versions}

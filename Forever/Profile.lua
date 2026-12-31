@@ -1,4 +1,4 @@
--- Loaded exclusively by the Camelot manifest.
+-- Loaded only on Camelot by the shared manifest.
 local _, ns = ...
 ns.Forever = true
 ns.HasRangedSlot = C_PaperDollInfo.IsRangedSlotShown()

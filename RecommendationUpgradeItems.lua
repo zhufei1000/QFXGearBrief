@@ -116,22 +116,28 @@ local function RequestItem(itemID)
     R:RequestItem(itemID, "upgrade")
 end
 
-local function WithPlainRatings(link, modifiers, jewelry)
+local function WithPlainRatings(link, modifiers, kind)
     local stats = Item.GetItemStats(link)
     if not IsReadableTable(stats) then return end
-    if jewelry and not next(stats) then return end
+    if jewelryKinds[kind] and not next(stats) then return end
     local ratings = {}
     if next(modifiers) then ratings.base = {} end
     local found = false
     for key, token in pairs(statTokens) do
         local value = stats[token]
-        if not C.Safe(value) then return end
-        value = C.Number(value)
+        if not C.Safe(value) or (value ~= nil and type(value) ~= "number") then return end
         if value and value > 0 then found = true end
         ratings[key] = (value or 0) + (modifiers[key] or 0)
         if ratings.base then ratings.base[key] = value or 0 end
     end
     if found then return ratings end
+    if kind == "ring" then
+        -- A ring can have stamina and special sockets but no base ratings.
+        -- Require a readable stat before accepting zero, otherwise retry.
+        local stamina = C.Number(stats.ITEM_MOD_STAMINA_SHORT)
+        if stamina and stamina > 0 then return ratings end
+        return
+    end
     return false
 end
 
@@ -310,7 +316,7 @@ local function ReadRatings(item)
         if ratingLink == nil then return nil, true end
     end
     if not ratingLink then return false end
-    local ratings = WithPlainRatings(ratingLink, modifiers, jewelry)
+    local ratings = WithPlainRatings(ratingLink, modifiers, item.kind)
     -- Without a display scheduler, leave the next direct query free to retry.
     if jewelry and ratings == nil and R.RequestGearUpgradeDisplay then return nil, true end
     if ratings and modifiers.unknown then ratings.unknown = true end

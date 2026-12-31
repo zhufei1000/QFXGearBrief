@@ -1,5 +1,11 @@
 # QFX GearBrief 模块维护指南
 
+## 双客户端加载
+
+`QFXGearBrief.toc` 是唯一加载清单。共享模块只列一次，正式服专用文件加上 `[AllowLoadGameType standard]`，无限版专用文件加上 `[AllowLoadGameType camelot]`。新增共享模块时同步更新 `tests/run_recommendation_tests.py` 的共享列表。
+
+正式服使用 `GearData/` 和 `RecommendationUpgrades.lua`。无限版在 `Options.lua` 后加载 `Forever/Profile.lua`，由 `Forever/Upgrades.lua` 提供提升判断。两端在加载各自的判断模块后共用背包适配和箭头绘制。
+
 ## 修改入口
 
 | 要调整的内容 | 负责文件 | 验证入口 |

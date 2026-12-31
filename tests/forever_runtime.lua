@@ -170,8 +170,7 @@ local function loadModule(file)
         end
     end
 end
-for line in io.lines("Forever/QFXGearBrief.toc") do
-    local file = line:gsub("\\","/"):gsub("%s+$","")
+for _, file in ipairs(TEST_TOC) do
     if file:match("%.xml$") then
         for xml in io.lines(file) do
             local script = xml:match('<Script file="([^"]+)"')
@@ -536,6 +535,12 @@ function ns.QFXWidgets:EditorDropdown(parent,opts)
     button.opts=opts
     return button
 end
+local requests, oldRequest, oldCached = {}, C_Item.RequestLoadItemDataByID, C_Item.IsItemDataCachedByID
+C_Item.IsItemDataCachedByID=function() return false end
+C_Item.RequestLoadItemDataByID=function(id)
+    assert(id>0 and not requests[id], "only one cold request per visible item")
+    requests[id]=true
+end
 local hunterBuilds=ns.GetForeverBuilds("HUNTER",true)
 for i=1,3 do
     local build=hunterBuilds[i]
@@ -653,10 +658,10 @@ function GameTooltip:AddDoubleLine(left,right) self:AddLine(left.." "..right) en
 function GameTooltip:SetInventoryItem() end
 function GameTooltip:SetHyperlink(link) self.lastLink=link end
 local savedInfo=C_Item.GetItemInfo
-local uncached,shift,inserted
+local uncached,shift,inserted,cold
 function C_Item.GetItemInfo(id)
     if type(id)~="number" or id<200 then return savedInfo(id) end
-    if id==uncached then return end
+    if cold or id==uncached then return end
     return "Item"..id,itemLink(id),3,nil,nil,nil,nil,nil,nil,1234
 end
 C_Spell={
@@ -714,6 +719,19 @@ press(a.entry)
 assert(picks==0)
 setCombat(false)
 uncached=hunterBuilds[1].Gear[1][1][2]
+assert(requests[uncached] and not QFXGearBriefForeverRecommendationPanel,
+    "the player's first recommendations should load before creating the panel")
+cold=true
+local oldIcon,oldInstant=C_Item.GetItemIconByID,C_Item.GetItemInfoInstant
+local delayed=hunterBuilds[1].Consumable[1][1][2]
+C_Item.GetItemInfoInstant=function(id)
+    if id~=delayed then return oldInstant(id) end
+end
+C_Item.GetItemIconByID=function(id)
+    if id==delayed then return end
+    if id==uncached then return 134400 end
+    return oldIcon(id)
+end
 press(a.entry)
 local win=QFXGearBriefForeverRecommendationPanel
 assert(win.owner==own and win:GetWidth()==560 and win:GetHeight()==640 and win.scale==1)
@@ -733,12 +751,32 @@ local function usageMatches(build,slot)
 end
 assert(usageMatches(hunterBuilds[1],16))
 assert(#menu.items()==4 and menu.checked(0))
-assert(win.waiting[uncached] and win.gear[1].icon.art==134400)
+assert(win.waiting[uncached] and win.gear[1].icon.art==1, "instant lookup replaces a question mark")
+for _,button in pairs(win.gear) do
+    if button.list then
+        assert(requests[button.itemID] and button.icon.art~=134400 and button.icon.art~=nil)
+    end
+end
+for _,row in ipairs(win.ranks) do
+    if row.choice then assert(row.icon.art==1000+row.choice[2]) end
+end
+assert(win.buffs[1].icon.art==134400 and win.iconTimer)
+C_Item.GetItemIconByID,C_Item.GetItemInfoInstant=oldIcon,oldInstant
+tick()
+assert(win.buffs[1].icon.art==1000+delayed and not win.iconTimer,
+    "recover a delayed icon without a second click or load event")
+for _,buff in ipairs(win.buffs) do
+    if buff:IsShown() and buff.list[buff.index] then assert(buff.icon.art~=134400) end
+end
+cold=false
+C_Item.RequestLoadItemDataByID,C_Item.IsItemDataCachedByID=oldRequest,oldCached
 local hydrated=uncached
 local previousSlot=win.selected
 press(win.gear[1])
 local expected=({zhCN="黑龙鳞片头盔",zhTW="黑色龍鱗頭盔"})[GetLocale()] or "Black Dragonscale Helm"
 assert(win.ranks[1].name.text:find(expected,1,true))
+assert(win.ranks[1].icon.art==1000+hydrated and not win.ranks[1].link,
+    "instant artwork must not cache an incomplete link")
 uncached=nil
 win.scripts.OnEvent(win,"ITEM_DATA_LOAD_RESULT",hydrated,true)
 tick()

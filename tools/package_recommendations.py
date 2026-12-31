@@ -1,4 +1,4 @@
-"""Build the installable Retail and Forever addon ZIPs from their TOC/XML dependency closure."""
+"""Build the installable shared Retail and Forever addon ZIP from its TOC/XML dependency closure."""
 from pathlib import Path
 import argparse
 import posixpath
@@ -8,7 +8,6 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 TOC = ROOT / "QFXGearBrief.toc"
-FOREVER_TOC = ROOT / "Forever" / "QFXGearBrief.toc"
 ADDON = TOC.stem
 VERSION = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
 
@@ -21,17 +20,23 @@ def toc_version(path):
     return match.group(1)
 
 
-def toc_entries(path):
+def toc_entries(path, game_type=None):
+    """Yield both branches for packaging, or only files loaded by one client."""
+    if game_type not in (None, "standard", "camelot"):
+        raise ValueError(f"Unknown game type: {game_type}")
     for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        line = line.split("[", 1)[0].strip()
-        if line:
-            yield line.replace("\\", "/")
+        match = re.fullmatch(r"([^\[\]]+?)(?:\s+\[AllowLoadGameType (standard|camelot)\])?", line)
+        if not match:
+            raise ValueError(f"Invalid TOC entry: {line}")
+        entry, gate = match.groups()
+        if not game_type or not gate or gate == game_type:
+            yield entry.replace("\\", "/")
 
 
-def dependency_closure(toc_path):
+def dependency_closure(toc_path, game_type=None):
     """Resolve TOC/XML references and local texture assets into root-relative paths."""
     seen = set()
     files = []
@@ -54,7 +59,7 @@ def dependency_closure(toc_path):
                 if ref:
                     visit(posixpath.join(base, ref.replace("\\", "/")))
 
-    for entry in toc_entries(toc_path):
+    for entry in toc_entries(toc_path, game_type):
         visit(entry)
 
     # Texture files are referenced from loaded Lua code rather than TOC/XML.
@@ -84,32 +89,19 @@ def write_zip(path, files, toc_source):
         archive.write(ROOT / "LICENSE", f"{ADDON}/LICENSE")
 
 
-def build_all(tag=None):
+def build(tag=None):
     version = toc_version(TOC)
-    forever_version = toc_version(FOREVER_TOC)
-    if forever_version != version:
-        raise ValueError(
-            f"Forever TOC version v{forever_version} does not match Retail TOC version v{version}"
-        )
     if tag is not None and tag != f"v{version}":
         raise ValueError(f"Release tag {tag!r} does not match TOC version v{version}")
     out = ROOT / "dist"
     out.mkdir(exist_ok=True)
-    retail = out / f"{ADDON}_{version}.zip"
-    forever = out / f"{ADDON}_Forever_{version}.zip"
-    write_zip(retail, dependency_closure(TOC), TOC)
-    write_zip(forever, dependency_closure(FOREVER_TOC), FOREVER_TOC)
-    return retail, forever
-
-
-def build(tag=None):
-    """Build both packages and return the Retail ZIP path for existing callers."""
-    return build_all(tag)[0]
+    package = out / f"{ADDON}_{version}.zip"
+    write_zip(package, dependency_closure(TOC), TOC)
+    return package
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag", help="Require the release tag to match the TOC version")
     args = parser.parse_args()
-    for package in build_all(args.tag):
-        print(package)
+    print(build(args.tag))

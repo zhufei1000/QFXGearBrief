@@ -170,7 +170,7 @@ def main(base=BASE, *, offline=False) -> None:
             fail(f"build output missing {name}: {lazy}")
     new = snapshot(lazy)
     toc = (PROJECT_ROOT / "QFXGearBrief.toc").read_text(encoding="utf-8-sig")
-    required = {line.strip().replace("\\", "/").split("/", 1)[1] for line in toc.splitlines()
+    required = {line.split("[", 1)[0].strip().replace("\\", "/").split("/", 1)[1] for line in toc.splitlines()
                 if line.strip().replace("\\", "/").startswith("GearData/")}
     if set(new) != required:
         fail(f"GearData does not match TOC: {sorted(set(new) ^ required)}")
