@@ -2,8 +2,8 @@
 ## AllowLoadGameType: standard, camelot
 ## Title: QFX GearBrief
 ## IconTexture: Interface\AddOns\QFXGearBrief\texture\settings\qfx-gearbrief.blp
-## Version: v2.3.78
-## LastUpdated: 2026-12-31
+## Version: v2.3.79
+## LastUpdated: 2027-01-01
 ## Notes: Gear inspection, item level, gems, enchants, durability, stats, per-spec references and bag upgrade finder [AllowLoadGameType standard]
 ## Notes: Character and inspect gear, item levels, durability and enchants [AllowLoadGameType camelot]
 ## Notes-zhCN: 装备检视、装等、宝石附魔、耐久、属性、专精参考与背包提升查找 [AllowLoadGameType standard]

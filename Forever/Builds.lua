@@ -74,7 +74,6 @@ data.nameTable = [==[
 -13890|Minor Speed
 -13887|Strength
 -13882|Lesser Agility
--13858|Superior Stamina
 -13846|Greater Spirit
 -13822|Intellect
 -13817|Stamina
@@ -116,7 +115,6 @@ data.nameTable = [==[
 3829|Frost Oil
 3928|Superior Healing Potion
 4696|Lapidis Tankard of Tidesippe
-5267|Scarlet Kris
 5633|Great Rage Potion
 6041|Steel Weapon Chain
 6043|Iron Counterweight
@@ -150,6 +148,7 @@ data.nameTable = [==[
 10213|Elegant Bracers
 10216|Elegant Belt
 10217|Elegant Leggings
+10219|Elegant Circlet
 10248|Master's Bracers
 10249|Master's Cloak
 10256|Adventurer's Bracers
@@ -162,9 +161,7 @@ data.nameTable = [==[
 10769|Glowing Eye of Mordresh
 10770|Mordresh's Lifeless Skull
 10829|Dragon's Eye
-10842|Windscale Sarong
 10843|Featherskin Cape
-10846|Bloodshot Greaves
 11123|Rainstrider Leggings
 11124|Helm of Exile
 11262|Orb of Lorica
@@ -200,10 +197,9 @@ data.nameTable = [==[
 11923|The Hammer of Grace
 11924|Robes of the Royal Crown
 11925|Ghostshroud
+11926|Deathdealer Breastplate
 11927|Legplates of the Eternal Guardian
 11928|Thaurissan's Royal Scepter
-11931|Dreadforge Retaliator
-11932|Guiding Stave of Wisdom
 11933|Imperial Jewel
 11962|Manacle Cuffs
 12082|Wyrmhide Spaulders
@@ -212,7 +208,6 @@ data.nameTable = [==[
 12110|Raincaster Drape
 12404|Dense Sharpening Stone
 12462|Embrace of the Wind Serpent
-12465|Nightfall Drape
 12470|Sandstalker Ankleguards
 12471|Desertwalker Cane
 12543|Songstone of Ironforge
@@ -265,6 +260,7 @@ data.nameTable = [==[
 13007|Mageflame Cloak
 13023|Eaglehorn Long Bow
 13029|Umbral Crystal
+13052|Warmonger
 13070|Sapphiron's Scale Boots
 13072|Stonegrip Gauntlets
 13089|Skibi's Pendant
@@ -273,12 +269,10 @@ data.nameTable = [==[
 13101|Wolfrunner Shoes
 13102|Cassandra's Grace
 13116|Spaulders of the Unseen
-13118|Serpentine Sash
 13120|Deepfury Bracers
 13122|Dark Phantom Cape
 13141|Tooth of Gnarr
 13142|Brigam Girdle
-13161|Trindlehaven Staff
 13162|Reiver Claws
 13166|Slamshot Shoulders
 13168|Plate of the Shaman King
@@ -366,9 +360,7 @@ data.nameTable = [==[
 13951|Vigorsteel Vambraces
 13952|Iceblade Hacker
 13954|Verdant Footpads
-13955|Stoneform Shoulders
 13956|Clutch of Andros
-13957|Gargoyle Slashers
 13958|Wyrmthalak's Shackles
 13959|Omokk's Girth Restrainer
 13960|Heart of the Fiend
@@ -380,7 +372,6 @@ data.nameTable = [==[
 13967|Windreaver Greaves
 13968|Eye of the Beast
 13969|Loomguard Armbraces
-13982|Warblade of Caer Darrow
 14024|Frightalon
 14106|Felcloth Robe
 14107|Felcloth Pants
@@ -404,7 +395,6 @@ data.nameTable = [==[
 14553|Sash of Mercy
 14554|Cloudkeeper Legplates
 14555|Alcor's Sunrazor
-14611|Bloodmail Hauberk
 14612|Bloodmail Legguards
 14614|Bloodmail Belt
 14615|Bloodmail Gauntlets
@@ -437,7 +427,6 @@ data.nameTable = [==[
 15411|Mark of Fordring
 15413|Ornate Adamantium Breastplate
 15421|Shroud of the Exile
-15436|Supreme Bracers
 15564|Rugged Armor Kit
 15789|Deep River Cloak
 15805|Penelope's Rose
@@ -577,8 +566,6 @@ data.nameTable = [==[
 18373|Chestplate of Tranquility
 18375|Bracers of the Eclipse
 18377|Quickdraw Gloves
-18380|Eldritch Reinforced Legplates
-18381|Evil Eye Pendant
 18384|Bile-etched Spaulders
 18385|Robe of Everlasting Night
 18386|Padre's Trousers
@@ -637,7 +624,6 @@ data.nameTable = [==[
 18686|Bone Golem Shoulders
 18689|Phantasmal Cloak
 18691|Dark Advisor's Pendant
-18692|Death Knight Sabatons
 18693|Shivery Handwraps
 18695|Spellbound Tome
 18696|Intricately Runed Shield
@@ -663,8 +649,6 @@ data.nameTable = [==[
 18740|Thuzadin Sash
 18741|Morlune's Bracer
 18742|Stratholme Militia Shoulderguard
-18743|Gracious Cape
-18745|Sacred Cloth Leggings
 18761|Oblivion's Touch
 18762|Shard of the Green Flame
 19044|Might of the Timbermaw
@@ -974,7 +958,6 @@ data.nameTable = [==[
 250573|Warder's Waistguard
 250578|Warder's Pauldrons
 250583|Warder's Wristguards
-250595|Enriched Thorium Breastplate
 250597|Enriched Thorium Helm
 250599|Stalwart Helm
 250600|Martyr's Legplates
@@ -1025,7 +1008,6 @@ data.nameTable = [==[
 270225|Jewel of the Guard Captain
 270275|Cleansed Vilebranch Medallion
 270276|Cleansed Vilebranch Icon
-272186|Overgrown Cuffs
 272393|Magician's Cord
 272394|Penitent's Cinch
 272395|Assassin's Waistguard
@@ -1060,11 +1042,10 @@ data.nameTable = [==[
 272438|Weakness Analyzer
 272439|Serenity Field
 272440|Defender's Grip Stabilizer
-272455|Premier Magus Gloves
+272467|Premier Shadowhide Vices
 272474|Premier Shadowhide Headguard
 272475|Premier Shadowhide Mantle
 272477|Premier Mortarplate Boots
-272478|Premier Mortarplate Gloves
 272479|Premier Mortarplate Armor
 272480|Premier Mortarplate Headguard
 272486|Premier Mail Helm
@@ -1075,6 +1056,7 @@ data.nameTable = [==[
 272503|Premier Legionnaire's Magus Cuffs
 272504|Premier Centurion's Magus Boots
 272505|Premier Champion's Magus Handguards
+272507|Premier Warlord's Mortarplate Headpiece
 272508|Premier General's Mortarplate Leggings
 272509|Premier General's Mortarplate Shoulders
 272510|Premier Centurion's Mortarplate Boots
@@ -1091,6 +1073,7 @@ data.nameTable = [==[
 272523|Premier Centurion's Shadowhide Treads
 272524|Premier Legionnaire's Shadowhide Armsplints
 272525|Premier Champion's Shadowhide Mitts
+272527|Premier General's Shadowhide Spaulders
 272535|Premier Legionnaire's Chain Wristguards
 272536|Premier Champion's Chain Gloves
 272537|Premier Legionnaire's Chain Girdle
@@ -1103,14 +1086,16 @@ data.nameTable = [==[
 272556|Premier Champion's Felweave Gloves
 272557|Premier Legionnaire's Felweave Belt
 272558|Premier General's Felweave Mantle
-272564|Premier Satin Vestments
 272565|Premier Satin Shoulderpads
 272568|Premier Satin Boots
 272570|Premier Centurion's Satin Boots
 272571|Premier Legionnaire's Satin Bracers
 272572|Premier Champion's Satin Gloves
+272604|Premier High Warlord's Greatsword
+272608|Premier Shadowhide Walkers
 272611|Premier Silken Walkers
 272626|Premier Kodohide Chestpiece
+272634|Premier Silken Tunic
 272637|Premier Mortarplate Shoulders
 272640|Premier Chain Shoulders
 272642|Premier Kodohide Shoulders
@@ -1161,14 +1146,12 @@ data.nameTable = [==[
 272823|Premier Knight-Champion's Voidcloth Sandals
 272855|Premier Luminous Shoulders
 273329|Premier Lieutenant Commander's Luminous Gloves
-273337|Premier Champion's Mail Gauntlets
 273339|Premier Legionnaire's Mail Bracers
 273355|Premier Ringmail Walkers
 273360|Premier Ringmail Pauldrons
 273363|Premier Luminous Gauntlets
 273365|Premier Luminous Sabatons
 273375|Premier Dreamhide Shoulders
-273380|Premier Dreamhide Tunic
 273419|Premier Champion's Kodohide Gloves
 273425|Premier Knight-Captain's Mooncloth Bracers
 273426|Premier Knight-Champion's Mooncloth Sandals
@@ -1182,7 +1165,9 @@ data.nameTable = [==[
 273892|Grovekeeper Legguards
 273896|Grovekeeper Leggings
 273900|Wildstalker's Legguards
+273902|Wildstalker's Spaulders
 273904|Manaflare Pants
+273905|Manaflare Gloves
 273906|Manaflare Mantle
 273916|Justice Legguards
 273924|Leggings of Conviction
@@ -1194,11 +1179,13 @@ data.nameTable = [==[
 273944|Legplates of Glory
 273946|Shoulders of Glory
 273948|Legguards of Glory
+273950|Pauldrons of Glory
 274201|Premier Knight-Captain's Scalemail Bracers
 274217|Premier Linkmail Walkers
 274222|Premier Linkmail Pauldrons
 274236|Premier Champion's Scaled Gloves
 274237|Premier Centurion's Scaled Boots
+274241|Premier General's Scaled Pauldrons
 274247|Premier Lamellar Shoulders
 274250|Premier Champion's Lamellar Gloves
 274256|Premier Lamellar Gauntlets
@@ -1236,7 +1223,6 @@ data.nameTable = [==[
 276069|Gravetoll Gavel
 276071|The Black Helm
 276072|Soulwoven Drape
-276073|Band of the Damned
 276336|Yashiro's Spirit Bead
 276394|Luxurious Smoking Jacket
 276396|Ezra's Seal of Authenticity
@@ -1573,7 +1559,6 @@ data.nameTable = [==[
 280010|Gargantuan Wristguards
 280012|Talon of Tor'Rel
 280013|Frostfang Mail Vest
-280014|Raptorscale Bulwark
 280015|Venomvessel Ring
 280016|Spiderchitin Wrap
 280018|Hammer of Thundering Hooves
@@ -1605,7 +1590,6 @@ data.nameTable = [==[
 280072|Cowl of Dark Ambition
 280073|Burnished Pridescales
 280076|Horns of Varrox
-280082|Staff of Sorrow
 280083|Truesight Rifle
 280084|Furbolg Rib Protector
 280205|Cloak of Wild Majesty
@@ -1613,6 +1597,7 @@ data.nameTable = [==[
 280207|Amalgamation Splitter
 280208|Bracers of the Unmade King
 280209|Gloves of Stolen Divinity
+280210|Ritualforged Breastplate
 280211|Bracers of Borrowed Power
 280450|Manaflare Robes
 280451|Manaflare Gloves
@@ -1668,6 +1653,7 @@ data.nameTable = [==[
 280929|Justice Spaulders
 280930|Justice Crown
 280932|Justice Treads
+280933|Justice Legplates
 280934|Justice Tunic
 280935|Justice Epaulets
 280936|Justice Headpiece
@@ -1729,7 +1715,6 @@ data.nameTable = [==[
 287026|Escape Plan
 287033|Furbolg Berserker's Boots
 287034|Grove Subjugator's Blade
-287035|Demon Worshipper's Necklace
 287036|Satyr's Touch
 287040|Dinosaur Hide Belt
 287044|Predator's Shroud
