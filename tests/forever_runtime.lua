@@ -1063,7 +1063,7 @@ do
     ring.link=itemLink(hunterBuilds[2].Gear[11][10][2])
     trinket.link=itemLink(hunterBuilds[2].Gear[13][1][2])
     menu.onPick(0)
-    assert(head.row.badgeString.text=="[TOP|cff00e6e62|r]")
+    assert(head.row.badgeString.text=="[TOP|cff00e6e63|r]")
     assert(ring.row.badgeString.text=="[TOP|cff00e6e610|r]" and ring.row.badgeRanked)
     checkRankSpacing(target)
     assert(target.rowLayout.badgeX==rankLayout.badgeX)
